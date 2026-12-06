@@ -1,0 +1,216 @@
+<?php
+
+require_once __DIR__ . '/session.php';
+
+const UBMS_DUMMY_PASSWORD_HASH = '$2y$10$414.TldWe.vUXeA2kFUGl.DRpp1X1K7Ll4z/1Y7ekdlQ.0p3ZJH5y';
+
+function ubms_start_authenticated_session(array $user): bool
+{
+    $validRoles = ['admin', 'budget_officer', 'department_head', 'reviewer', 'user'];
+
+    if (
+        !isset($user['id'], $user['name'], $user['email'], $user['role']) ||
+        !in_array($user['role'], $validRoles, true)
+    ) {
+        return false;
+    }
+
+    if (!session_regenerate_id(true)) {
+        throw new RuntimeException('Unable to regenerate the authenticated session ID.');
+    }
+
+    $_SESSION = [
+        'csrf_token' => bin2hex(random_bytes(32)),
+        'user_id' => $user['id'],
+        'user_name' => $user['name'],
+        'user_email' => $user['email'],
+        'user_role' => $user['role'],
+        'department_id' => $user['department_id'] ?? null,
+        'authenticated_at' => time(),
+        'last_activity' => time()
+    ];
+
+    return true;
+}
+
+function ubms_require_authenticated(string $loginUrl = 'index.php'): void
+{
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    if (!isset($_SESSION['user_id'])) {
+        header('Location: ' . $loginUrl);
+        exit;
+    }
+}
+
+function ubms_require_authenticated_user(PDO $conn, string $loginUrl = 'index.php'): array
+{
+    ubms_require_authenticated($loginUrl);
+
+    $stmt = $conn->prepare(
+        'SELECT id, name, email, role, department_id
+         FROM users
+         WHERE id = :id
+         LIMIT 1'
+    );
+    $stmt->execute(['id' => $_SESSION['user_id']]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+    $validRoles = ['admin', 'budget_officer', 'department_head', 'reviewer', 'user'];
+
+    if (
+        !$user ||
+        !isset($user['id'], $user['name'], $user['email'], $user['role']) ||
+        !in_array($user['role'], $validRoles, true)
+    ) {
+        ubms_restart_session_with_message(
+            'Your account could not be verified. Please sign in again.'
+        );
+        header('Location: ' . $loginUrl);
+        exit;
+    }
+
+    $_SESSION['user_id'] = $user['id'];
+    $_SESSION['user_name'] = $user['name'];
+    $_SESSION['user_email'] = $user['email'];
+    $_SESSION['user_role'] = $user['role'];
+    $_SESSION['department_id'] = $user['department_id'] ?? null;
+
+    return $user;
+}
+
+function ubms_login_throttle(string $action = 'check'): int
+{
+    if (!in_array($action, ['check', 'failure', 'success'], true)) {
+        throw new InvalidArgumentException('Invalid login throttle action.');
+    }
+
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    if (!is_string($remoteAddress) || $remoteAddress === '') {
+        $remoteAddress = 'unknown';
+    }
+
+    $addressKey = hash('sha256', $remoteAddress);
+    $throttleFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ubms-login-throttle.json';
+    $handle = @fopen($throttleFile, 'c+');
+
+    if ($handle === false) {
+        $lastError = error_get_last();
+        $detail = is_array($lastError) ? $lastError['message'] : 'Unknown file error.';
+        throw new RuntimeException('Unable to open login throttle storage: ' . $detail);
+    }
+
+    if (!flock($handle, LOCK_EX)) {
+        fclose($handle);
+        throw new RuntimeException('Unable to lock login throttle storage.');
+    }
+
+    try {
+        rewind($handle);
+        $contents = @stream_get_contents($handle);
+        if ($contents === false) {
+            throw new RuntimeException('Unable to read login throttle storage.');
+        }
+
+        $state = $contents === '' ? [] : json_decode($contents, true);
+        if (!is_array($state) || ($contents !== '' && json_last_error() !== JSON_ERROR_NONE)) {
+            throw new RuntimeException('Login throttle storage contains invalid data.');
+        }
+
+        $now = time();
+        foreach ($state as $key => $entry) {
+            if (
+                !is_string($key) ||
+                preg_match('/^[a-f0-9]{64}$/', $key) !== 1 ||
+                !is_array($entry) ||
+                !isset($entry['failures'], $entry['locked_until']) ||
+                !is_array($entry['failures']) ||
+                !is_numeric($entry['locked_until'])
+            ) {
+                throw new RuntimeException('Login throttle storage contains an invalid entry.');
+            }
+
+            foreach ($entry['failures'] as $timestamp) {
+                if (!is_numeric($timestamp)) {
+                    throw new RuntimeException('Login throttle storage contains an invalid attempt.');
+                }
+            }
+
+            $failures = $entry['failures'];
+            $failures = array_values(array_filter(
+                $failures,
+                static function ($timestamp) use ($now): bool {
+                    return is_numeric($timestamp) && (int) $timestamp > $now - 300;
+                }
+            ));
+
+            $lockedUntil = isset($entry['locked_until']) && is_numeric($entry['locked_until'])
+                ? (int) $entry['locked_until']
+                : 0;
+
+            if ($lockedUntil <= $now && !$failures) {
+                unset($state[$key]);
+            } else {
+                $state[$key] = [
+                    'failures' => $failures,
+                    'locked_until' => $lockedUntil
+                ];
+            }
+        }
+
+        $entry = $state[$addressKey] ?? [
+            'failures' => [],
+            'locked_until' => 0
+        ];
+        $remaining = max(0, (int) $entry['locked_until'] - $now);
+
+        if ($action === 'success') {
+            unset($state[$addressKey]);
+            $remaining = 0;
+        } elseif ($remaining === 0 && $action === 'failure') {
+            $entry['failures'][] = $now;
+
+            if (count($entry['failures']) >= 5) {
+                $entry = [
+                    'failures' => [],
+                    'locked_until' => $now + 60
+                ];
+                error_log('UBMS login rate limit activated. Address hash: ' . $addressKey);
+                $remaining = 60;
+            }
+
+            $state[$addressKey] = $entry;
+        }
+
+        $encodedState = json_encode($state);
+        if ($encodedState === false) {
+            throw new RuntimeException('Unable to encode login throttle state.');
+        }
+
+        rewind($handle);
+        $truncated = @ftruncate($handle, 0);
+        $written = $truncated ? @fwrite($handle, $encodedState) : false;
+        $flushed = $written === strlen($encodedState) ? @fflush($handle) : false;
+
+        if (!$truncated || $written !== strlen($encodedState) || !$flushed) {
+            throw new RuntimeException('Unable to write login throttle storage.');
+        }
+
+        return $remaining;
+    } finally {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+}
+
+function ubms_require_role(PDO $conn, string $requiredRole, string $loginUrl = 'index.php'): void
+{
+    $user = ubms_require_authenticated_user($conn, $loginUrl);
+
+    if ($user['role'] !== $requiredRole) {
+        $_SESSION['auth_message'] = 'You are not authorized to access that page.';
+        header('Location: ' . $loginUrl);
+        exit;
+    }
+}
