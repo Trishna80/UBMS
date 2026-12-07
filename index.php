@@ -37,8 +37,7 @@ $loginEmail = '';
 $registrationValues = [
     'name' => '',
     'email' => '',
-    'department_id' => '',
-    'category_id' => ''
+    'department_id' => ''
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -82,22 +81,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $error = 'Incorrect email or password. Please wait before trying again.';
                     } else {
                         $stmt = $conn->prepare(
-                            "SELECT id, name, email, password, role, department_id
+                            "SELECT user_id, user_name, user_email, user_password, user_role,
+                                    user_status, department_id
                              FROM users
-                             WHERE email = :email
+                             WHERE user_email = :email
                              LIMIT 1"
                         );
 
                         $stmt->execute(['email' => $loginEmail]);
                         $user = $stmt->fetch(PDO::FETCH_ASSOC);
-                        $storedPasswordHash = $user['password'] ?? UBMS_DUMMY_PASSWORD_HASH;
+                        $storedPasswordHash = $user['user_password'] ?? ubms_dummy_password_hash();
                         $passwordMatches = password_verify($password, $storedPasswordHash);
 
-                        if ($user && $passwordMatches) {
+                        if (
+                            $user &&
+                            $passwordMatches &&
+                            ($user['user_status'] ?? '') === 'active'
+                        ) {
                             ubms_login_throttle('success');
 
-                            if (ubms_start_authenticated_session($user)) {
-                                if ($user['role'] === 'admin') {
+                            $authenticatedUser = [
+                                'id' => $user['user_id'],
+                                'name' => $user['user_name'],
+                                'email' => $user['user_email'],
+                                'role' => $user['user_role'],
+                                'department_id' => $user['department_id']
+                            ];
+
+                            if (ubms_start_authenticated_session($authenticatedUser)) {
+                                if ($authenticatedUser['role'] === 'admin') {
                                     header('Location: admin/admin-dash.php');
                                 } else {
                                     $_SESSION['auth_message'] = 'Your account is signed in, but this application does not currently have a dashboard for your role.';
@@ -128,7 +140,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rawName = $_POST['name'] ?? '';
             $rawEmail = $_POST['email'] ?? '';
             $rawDepartmentId = $_POST['department_id'] ?? '';
-            $rawCategoryId = $_POST['category_id'] ?? '';
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $confirmPassword = is_string($_POST['confirm_password'] ?? null)
                 ? $_POST['confirm_password']
@@ -147,14 +158,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $registrationValues['department_id'] = trim((string) $rawDepartmentId);
             }
 
-            if (is_string($rawCategoryId) || is_int($rawCategoryId)) {
-                $registrationValues['category_id'] = trim((string) $rawCategoryId);
-            }
-
             $name = $registrationValues['name'];
             $email = $registrationValues['email'];
             $departmentId = $registrationValues['department_id'];
-            $categoryId = $registrationValues['category_id'];
             $nameLength = preg_match_all('/./us', $name);
             $passwordLength = preg_match_all('/./us', $password);
 
@@ -176,23 +182,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($departmentId === '') {
                 $fieldErrors['department'] = 'Please select a department.';
-            }
-
-            if ($categoryId === '') {
-                $fieldErrors['category'] = 'Please select a category.';
-            } else {
-                $validatedCategoryId = filter_var(
-                    $categoryId,
-                    FILTER_VALIDATE_INT,
-                    ['options' => ['min_range' => 1]]
-                );
-
-                if ($validatedCategoryId === false) {
-                    $fieldErrors['category'] = 'Please select a valid category.';
-                } else {
-                    $categoryId = (string) $validatedCategoryId;
-                    $registrationValues['category_id'] = $categoryId;
-                }
             }
 
             if ($password === '') {
@@ -217,7 +206,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 if ($departmentId !== '') {
                     $checkDepartment = $conn->prepare(
-                        'SELECT id FROM departments WHERE id = :id LIMIT 1'
+                        "SELECT department_id
+                         FROM departments
+                         WHERE department_id = :id
+                           AND department_status = 'active'
+                         LIMIT 1"
                     );
                     $checkDepartment->execute(['id' => $departmentId]);
 
@@ -226,24 +219,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                if ($categoryId !== '' && !isset($fieldErrors['category'])) {
-                    $checkCategory = $conn->prepare(
-                        "SELECT id
-                         FROM categories
-                         WHERE id = :id
-                           AND status = 'active'
-                         LIMIT 1"
-                    );
-                    $checkCategory->execute(['id' => $categoryId]);
-
-                    if ($checkCategory->fetchColumn() === false) {
-                        $fieldErrors['category'] = 'Please select a category that is currently active.';
-                    }
-                }
-
                 if (!isset($fieldErrors['email'])) {
                     $checkEmail = $conn->prepare(
-                        'SELECT id FROM users WHERE email = :email LIMIT 1'
+                        'SELECT user_id FROM users WHERE user_email = :email LIMIT 1'
                     );
                     $checkEmail->execute(['email' => $email]);
 
@@ -261,27 +239,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt = $conn->prepare(
                         "INSERT INTO users
                         (
-                            name,
-                            email,
-                            password,
-                            role,
+                            user_name,
+                            user_email,
+                            user_password,
+                            user_role,
                             department_id,
-                            category_id,
+                            user_status,
                             created_at,
                             updated_at
                         )
-                        SELECT
+                        VALUES
+                            (
                             :name,
                             :email,
                             :password,
                             :role,
                             :department_id,
-                            c.id,
+                            'active',
                             NOW(),
                             NOW()
-                        FROM categories c
-                        WHERE c.id = :category_id
-                          AND c.status = 'active'"
+                            )"
                     );
 
                     $stmt->execute([
@@ -289,14 +266,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'email' => $email,
                         'password' => $hashedPassword,
                         'role' => $registrationRole,
-                        'department_id' => $departmentId,
-                        'category_id' => $categoryId
+                        'department_id' => $departmentId
                     ]);
 
-                    if ($stmt->rowCount() !== 1) {
-                        $fieldErrors['category'] = 'That category is no longer active. Please select an active category.';
-                        $error = 'Please select an active registration category.';
-                    } else {
+                    if ($stmt->rowCount() === 1) {
                         $newUserId = $conn->lastInsertId();
 
                         if (ubms_start_authenticated_session([
@@ -312,6 +285,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
                         $error = 'Registration completed, but the account could not be signed in.';
+                    } else {
+                        $error = 'Registration could not be completed. Please try again.';
                     }
                 }
             } catch (PDOException $e) {
@@ -331,15 +306,16 @@ $selectedDepartmentExists = false;
 try {
 
     $departmentQuery = $conn->query(
-        "SELECT id, department_name
+        "SELECT department_id, department_name
          FROM departments
+         WHERE department_status = 'active'
          ORDER BY department_name ASC"
     );
 
     $departments = $departmentQuery->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($departments as $department) {
-        if ($registrationValues['department_id'] === (string) $department['id']) {
+        if ($registrationValues['department_id'] === (string) $department['department_id']) {
             $selectedDepartmentExists = true;
             break;
         }
@@ -354,32 +330,6 @@ try {
     }
 }
 
-$categories = [];
-$selectedCategoryExists = false;
-
-try {
-    $categoryQuery = $conn->query(
-        "SELECT id, category_name
-         FROM categories
-         WHERE status = 'active'
-         ORDER BY category_name ASC"
-    );
-
-    $categories = $categoryQuery->fetchAll(PDO::FETCH_ASSOC);
-
-    foreach ($categories as $category) {
-        if ($registrationValues['category_id'] === (string) $category['id']) {
-            $selectedCategoryExists = true;
-            break;
-        }
-    }
-} catch (PDOException $e) {
-    error_log($e->getMessage());
-
-    if ($error === '') {
-        $error = 'Unable to load registration categories. Please try again later.';
-    }
-}
 
 ?>
 
@@ -1020,8 +970,8 @@ try {
                         <?php foreach ($departments as $department): ?>
 
                             <option
-                                value="<?php echo htmlspecialchars((string)$department['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
-                                <?php echo $registrationValues['department_id'] === (string) $department['id'] ? 'selected' : ''; ?>
+                                value="<?php echo htmlspecialchars((string)$department['department_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                                <?php echo $registrationValues['department_id'] === (string) $department['department_id'] ? 'selected' : ''; ?>
                             >
                                 <?php echo htmlspecialchars($department['department_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                             </option>
@@ -1039,48 +989,6 @@ try {
                     <?php endif; ?>
 
                     <p class="field-error" id="registerDepartmentError" role="alert" <?php echo isset($fieldErrors['department']) ? '' : 'hidden'; ?>><?php echo htmlspecialchars($fieldErrors['department'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
-
-                </div>
-
-                <div class="form-group">
-
-                    <label for="registerCategory">
-                        Category
-                    </label>
-
-                    <select
-                        id="registerCategory"
-                        name="category_id"
-                        class="<?php echo isset($fieldErrors['category']) ? 'invalid' : ''; ?>"
-                        aria-invalid="<?php echo isset($fieldErrors['category']) ? 'true' : 'false'; ?>"
-                        aria-describedby="registerCategoryError"
-                        required
-                    >
-
-                        <option value="" disabled <?php echo $selectedCategoryExists ? '' : 'selected'; ?>>Select a category</option>
-
-                        <?php foreach ($categories as $category): ?>
-
-                            <option
-                                value="<?php echo htmlspecialchars((string) $category['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
-                                <?php echo $registrationValues['category_id'] === (string) $category['id'] ? 'selected' : ''; ?>
-                            >
-                                <?php echo htmlspecialchars($category['category_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                            </option>
-
-                        <?php endforeach; ?>
-
-                    </select>
-
-                    <?php if (empty($categories)): ?>
-
-                        <p class="no-departments">
-                            Registration categories are currently unavailable. Please contact an administrator and try again later.
-                        </p>
-
-                    <?php endif; ?>
-
-                    <p class="field-error" id="registerCategoryError" role="alert" <?php echo isset($fieldErrors['category']) ? '' : 'hidden'; ?>><?php echo htmlspecialchars($fieldErrors['category'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
 
                 </div>
 

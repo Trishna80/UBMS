@@ -399,25 +399,6 @@ try {
             gap: 22px;
         }
 
-        .notification-button {
-            position: relative;
-            border: none;
-            background: transparent;
-            font-size: 18px;
-            color: #77717A;
-            cursor: pointer;
-        }
-
-        .notification-dot {
-            position: absolute;
-            width: 7px;
-            height: 7px;
-            background: #B24C63;
-            border-radius: 50%;
-            top: 0;
-            right: -2px;
-        }
-
         .profile {
             display: flex;
             align-items: center;
@@ -996,11 +977,9 @@ try {
             </li>
 
             <li>
-                <a href="categories.php">
-                    <svg class="icon-svg" aria-hidden="true">
-                        <path d="M4 5h16v14H4zM8 9h8M8 13h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    Manage Categories
+                <a href="user-management.php">
+                    <svg class="icon-svg" aria-hidden="true"><use href="#icon-user"></use></svg>
+                    User Management
                 </a>
             </li>
 
@@ -1101,12 +1080,6 @@ try {
 
             </section>
 
-            <?php if (!$dashboardDataAvailable): ?>
-                <div class="panel" role="status" style="margin-bottom: 20px;">
-                    Dashboard data is temporarily unavailable. Please try again later.
-                </div>
-            <?php endif; ?>
-
             <section class="stats-grid">
 
                 <div class="stat-card">
@@ -1116,12 +1089,12 @@ try {
 
                         <div class="stat-icon icon-burgundy">
                             <svg class="icon-svg" aria-hidden="true"><use href="#icon-wallet"></use></svg>
-                    /div>
+                    </div>
                     </div>
 
                     <h2 class="stat-value">
                         <?php if (!$dashboardDataAvailable): ?>
-                            Unavailable
+                            N/A
                         <?php elseif ($activeBudgetPeriod): ?>
                             <?php echo htmlspecialchars(formatDashboardCurrency($totalBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                         <?php else: ?>
@@ -1153,7 +1126,7 @@ try {
 
                     <h2 class="stat-value">
                         <?php if (!$dashboardDataAvailable): ?>
-                            Unavailable
+                            N/A
                         <?php elseif ($activeBudgetPeriod): ?>
                             <?php echo htmlspecialchars(formatDashboardCurrency($allocatedBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                         <?php else: ?>
@@ -1184,7 +1157,7 @@ try {
                     </div>
 
                     <h2 class="stat-value">
-                        <?php echo $dashboardDataAvailable ? $pendingRequestCount : 'Unavailable'; ?>
+                        <?php echo $dashboardDataAvailable ? $pendingRequestCount : 'N/A'; ?>
                     </h2>
 
                     <p class="stat-description">
@@ -1204,7 +1177,7 @@ try {
                     </div>
 
                     <h2 class="stat-value">
-                        <?php echo $dashboardDataAvailable ? $requestCounts['approved'] : 'Unavailable'; ?>
+                        <?php echo $dashboardDataAvailable ? $requestCounts['approved'] : 'N/A'; ?>
                     </h2>
 
                     <p class="stat-description">
@@ -1246,7 +1219,7 @@ try {
 
                         <h2>
                             <?php if (!$dashboardDataAvailable): ?>
-                                Unavailable
+                                N/A
                             <?php elseif ($activeBudgetPeriod): ?>
                                 <?php echo htmlspecialchars(formatDashboardCurrency($totalBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                             <?php else: ?>
@@ -1281,7 +1254,7 @@ try {
                             <p>Allocated Amount</p>
                             <h4>
                                 <?php if (!$dashboardDataAvailable): ?>
-                                    Unavailable
+                                    N/A
                                 <?php elseif ($activeBudgetPeriod): ?>
                                     <?php echo htmlspecialchars(formatDashboardCurrency($allocatedBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                                 <?php else: ?>
@@ -1296,7 +1269,7 @@ try {
                             <p>Remaining Budget</p>
                             <h4>
                                 <?php if (!$dashboardDataAvailable): ?>
-                                    Unavailable
+                                    N/A
                                 <?php elseif ($activeBudgetPeriod): ?>
                                     <?php echo htmlspecialchars(formatDashboardCurrency($remainingBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                                 <?php else: ?>
@@ -1348,7 +1321,7 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['submitted'] : 'Unavailable'; ?></span>
+                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['submitted'] : 'N/A'; ?></span>
 
                         </div>
 
@@ -1367,7 +1340,7 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['approved'] : 'Unavailable'; ?></span>
+                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['approved'] : 'N/A'; ?></span>
 
                         </div>
 
@@ -1386,7 +1359,7 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['under_review'] : 'Unavailable'; ?></span>
+                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['under_review'] : 'N/A'; ?></span>
 
                         </div>
 
@@ -1405,7 +1378,7 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['rejected'] : 'Unavailable'; ?></span>
+                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['rejected'] : 'N/A'; ?></span>
 
                         </div>
 

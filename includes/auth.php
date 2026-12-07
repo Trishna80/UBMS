@@ -2,7 +2,10 @@
 
 require_once __DIR__ . '/session.php';
 
-const UBMS_DUMMY_PASSWORD_HASH = '$2y$10$414.TldWe.vUXeA2kFUGl.DRpp1X1K7Ll4z/1Y7ekdlQ.0p3ZJH5y';
+function ubms_dummy_password_hash(): string
+{
+    return password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+}
 
 function ubms_start_authenticated_session(array $user): bool
 {
@@ -50,9 +53,9 @@ function ubms_require_authenticated_user(PDO $conn, string $loginUrl = 'index.ph
     ubms_require_authenticated($loginUrl);
 
     $stmt = $conn->prepare(
-        'SELECT id, name, email, role, department_id
+        'SELECT user_id, user_name, user_email, user_role, user_status, department_id
          FROM users
-         WHERE id = :id
+         WHERE user_id = :id
          LIMIT 1'
     );
     $stmt->execute(['id' => $_SESSION['user_id']]);
@@ -61,8 +64,9 @@ function ubms_require_authenticated_user(PDO $conn, string $loginUrl = 'index.ph
 
     if (
         !$user ||
-        !isset($user['id'], $user['name'], $user['email'], $user['role']) ||
-        !in_array($user['role'], $validRoles, true)
+        !isset($user['user_id'], $user['user_name'], $user['user_email'], $user['user_role'], $user['user_status']) ||
+        !in_array($user['user_role'], $validRoles, true) ||
+        $user['user_status'] !== 'active'
     ) {
         ubms_restart_session_with_message(
             'Your account could not be verified. Please sign in again.'
@@ -71,10 +75,15 @@ function ubms_require_authenticated_user(PDO $conn, string $loginUrl = 'index.ph
         exit;
     }
 
-    $_SESSION['user_id'] = $user['id'];
-    $_SESSION['user_name'] = $user['name'];
-    $_SESSION['user_email'] = $user['email'];
-    $_SESSION['user_role'] = $user['role'];
+    $user['id'] = $user['user_id'];
+    $user['name'] = $user['user_name'];
+    $user['email'] = $user['user_email'];
+    $user['role'] = $user['user_role'];
+
+    $_SESSION['user_id'] = $user['user_id'];
+    $_SESSION['user_name'] = $user['user_name'];
+    $_SESSION['user_email'] = $user['user_email'];
+    $_SESSION['user_role'] = $user['user_role'];
     $_SESSION['department_id'] = $user['department_id'] ?? null;
 
     return $user;
