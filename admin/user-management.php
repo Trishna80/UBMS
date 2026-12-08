@@ -877,11 +877,6 @@ $pageSize = 20;
 $departmentSearch = isset($_GET['department_search']) && is_string($_GET['department_search'])
     ? trim(substr($_GET['department_search'], 0, 100))
     : '';
-$departmentFilterStatus = isset($_GET['department_status']) &&
-    is_string($_GET['department_status']) &&
-    array_key_exists($_GET['department_status'], $departmentStatuses)
-    ? $_GET['department_status']
-    : '';
 $requestedDepartmentPage = userManagementValidatedId($_GET['department_page'] ?? null) ?? 1;
 $departmentPageSize = 10;
 
@@ -971,10 +966,6 @@ try {
         $departmentParams['department_name'] = '%' . $departmentSearch . '%';
         $departmentParams['department_code'] = '%' . $departmentSearch . '%';
     }
-    if ($departmentFilterStatus !== '') {
-        $departmentConditions[] = 'd.department_status = :department_status';
-        $departmentParams['department_status'] = $departmentFilterStatus;
-    }
     $departmentWhereSql = $departmentConditions
         ? ' WHERE ' . implode(' AND ', $departmentConditions)
         : '';
@@ -1028,8 +1019,7 @@ $pageUrl = static function (int $page) use ($filterQuery): string {
 };
 $departmentFilterQuery = [
     'tab' => 'departments',
-    'department_search' => $departmentSearch,
-    'department_status' => $departmentFilterStatus
+    'department_search' => $departmentSearch
 ];
 $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): string {
     $query = $departmentFilterQuery;
@@ -1291,19 +1281,12 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
         .management-tab[aria-selected="true"] { background: #742542; color: #fff; }
         .management-tab:focus-visible { outline: 2px solid #C9859D; outline-offset: 2px; }
         [hidden] { display: none !important; }
-        .departments-intro {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 16px;
-            margin-bottom: 18px;
-        }
-        .departments-intro h2 { margin: 0; color: #5A1A32; font-size: 20px; }
-        .departments-intro p { margin: 6px 0 0; color: #756871; font-size: 13px; }
         .department-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; margin-bottom: 20px; }
-        .department-filters { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(170px, .55fr) auto; gap: 12px; align-items: end; }
+        .department-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
         .department-filters .button { white-space: nowrap; }
-        .department-filter-actions { display: flex; gap: 8px; }
+        .department-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .department-table-heading { flex-wrap: wrap; }
+        .department-table-heading > div { min-width: 0; }
         .department-table { min-width: 1160px; }
         .department-table th, .department-table td { width: auto; }
         .department-table th:nth-child(1) { width: 7%; }
@@ -1348,16 +1331,11 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
             .summary-card strong { font-size: 22px; }
             .filter-grid { grid-template-columns: 1fr 1fr; }
             .department-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-            .departments-intro { align-items: stretch; flex-direction: column; }
-            .departments-intro .button { align-self: flex-start; }
-            .department-filters { grid-template-columns: 1fr 1fr; }
-            .department-filters > div:first-of-type { grid-column: 1 / -1; }
+            .department-filters { grid-template-columns: minmax(0, 1fr); }
         }
         @media (max-width: 430px) {
             .summary-grid, .department-summary-grid, .filter-grid, .detail-grid { grid-template-columns: minmax(0, 1fr); }
             .filter-actions, .pagination { align-items: stretch; flex-direction: column; }
-            .department-filters { grid-template-columns: minmax(0, 1fr); }
-            .department-filters > div:first-of-type { grid-column: auto; }
             .management-tab { flex: 1; }
         }
     </style>

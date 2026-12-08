@@ -5,14 +5,6 @@ if (!defined('UBMS_USER_MANAGEMENT_PAGE')) {
 }
 ?>
             <section id="departmentsPanel" role="tabpanel" aria-labelledby="departmentsTab" <?php echo $activeTab === 'departments' ? '' : 'hidden'; ?>>
-                <div class="departments-intro">
-                    <div>
-                        <h2>Department Management</h2>
-                        <p>Manage university departments, department information, and department status.</p>
-                    </div>
-                    <button class="button" id="addDepartmentButton" type="button">Add Department</button>
-                </div>
-
                 <section class="department-summary-grid" aria-label="Department statistics">
                     <article class="summary-card"><span>Total Departments</span><strong><?php echo (int) $departmentSummary['total_departments']; ?></strong></article>
                     <article class="summary-card"><span>Active Departments</span><strong><?php echo (int) $departmentSummary['active_departments']; ?></strong></article>
@@ -27,15 +19,6 @@ if (!defined('UBMS_USER_MANAGEMENT_PAGE')) {
                             <input id="departmentSearch" type="search" name="department_search" maxlength="100"
                                 value="<?php echo userManagementEscape($departmentSearch); ?>" placeholder="Search departments">
                         </div>
-                        <div>
-                            <label for="departmentStatusFilter">Department Status</label>
-                            <select id="departmentStatusFilter" name="department_status">
-                                <option value="">All Statuses</option>
-                                <?php foreach ($departmentStatuses as $statusValue => $statusLabel): ?>
-                                    <option value="<?php echo userManagementEscape($statusValue); ?>" <?php echo $departmentFilterStatus === $statusValue ? 'selected' : ''; ?>><?php echo userManagementEscape($statusLabel); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
                         <div class="department-filter-actions">
                             <button class="button" type="submit">Apply Filters</button>
                             <a class="button button-secondary" href="user-management.php?tab=departments">Clear Filters</a>
@@ -44,11 +27,12 @@ if (!defined('UBMS_USER_MANAGEMENT_PAGE')) {
                 </section>
 
                 <section class="panel table-panel" aria-label="University departments">
-                    <div class="table-heading">
+                    <div class="table-heading department-table-heading">
                         <div>
                             <h3>Departments</h3>
                             <p><?php echo $filteredDepartmentCount; ?> matching department<?php echo $filteredDepartmentCount === 1 ? '' : 's'; ?></p>
                         </div>
+                        <button class="button" id="addDepartmentButton" type="button">Add Department</button>
                     </div>
                     <div class="table-wrap">
                         <table class="department-table">
