@@ -1,0 +1,251 @@
+:root {
+    --ubms-font-family: Roboto, Arial, Helvetica, sans-serif;
+    --ubms-font-size-xs: 11px;
+    --ubms-font-size-sm: 12px;
+    --ubms-font-size-sm-plus: 13px;
+    --ubms-font-size-base: 14px;
+    --ubms-font-size-md: 16px;
+    --ubms-font-size-count: 18px;
+    --ubms-font-size-lg: 20px;
+    --ubms-font-size-xl: 24px;
+    --ubms-font-size-title: 26px;
+    --ubms-font-size-stat: 28px;
+    --ubms-font-weight-regular: 400;
+    --ubms-font-weight-medium: 500;
+    --ubms-font-weight-semibold: 600;
+    --ubms-line-height-tight: 1.25;
+    --ubms-line-height-normal: 1.5;
+    --ubms-line-height-relaxed: 1.6;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+    font-family: var(--ubms-font-family);
+}
+
+body {
+    font-size: var(--ubms-font-size-base);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.page-heading h1 {
+    font-size: var(--ubms-font-size-title);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+}
+
+.brand-title {
+    font-size: var(--ubms-font-size-xl);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+}
+
+.welcome-section h2,
+.section-heading {
+    font-size: var(--ubms-font-size-lg);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+}
+
+.panel-header h3,
+.table-heading h3,
+.dialog-header h3 {
+    font-size: var(--ubms-font-size-md);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+}
+
+.brand-name h2 {
+    font-weight: var(--ubms-font-weight-semibold);
+}
+
+.brand-name p,
+.page-heading p,
+.profile-info p,
+.welcome-date,
+.welcome-section p,
+.panel-header p,
+.stat-description,
+.budget-total p,
+.breakdown-item p,
+.budget-progress-info,
+.request-item-info p,
+.table-heading p,
+.pagination,
+.detail-item span,
+.profile-item span {
+    font-size: var(--ubms-font-size-sm);
+    font-weight: var(--ubms-font-weight-regular);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.sidebar-section {
+    font-size: var(--ubms-font-size-sm);
+    font-weight: var(--ubms-font-weight-semibold);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.sidebar-menu a,
+.sidebar-bottom a,
+.sidebar-bottom button {
+    font-size: var(--ubms-font-size-base);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.profile,
+.profile-info h4 {
+    font-size: var(--ubms-font-size-base);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.stat-label,
+.summary-card span {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.stat-value {
+    font-size: var(--ubms-font-size-xl);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-card strong {
+    font-size: var(--ubms-font-size-xl);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+    font-variant-numeric: tabular-nums;
+}
+
+.budget-total h2 {
+    font-size: var(--ubms-font-size-stat);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+    font-variant-numeric: tabular-nums;
+}
+
+.breakdown-item h4,
+.request-count {
+    font-size: var(--ubms-font-size-count);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-tight);
+    font-variant-numeric: tabular-nums;
+}
+
+.request-item-info h4 {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.stat-description,
+.budget-progress-info,
+.amount-cell {
+    font-variant-numeric: tabular-nums;
+}
+
+.form-group label,
+label {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.form-group input,
+.form-group select,
+input,
+select,
+textarea {
+    font-size: var(--ubms-font-size-base);
+    font-weight: var(--ubms-font-weight-regular);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.button,
+.submit-button,
+.tab-button,
+.management-tab,
+.view-link,
+.pagination-links a,
+.pagination-links span,
+.filter-actions,
+.department-filter-actions {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.notice,
+.error-message,
+.empty-state,
+.field-error,
+.field-hint,
+.field-warning,
+.form-error {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-regular);
+    line-height: var(--ubms-line-height-normal);
+}
+
+th {
+    font-size: var(--ubms-font-size-sm);
+    font-weight: var(--ubms-font-weight-semibold);
+    line-height: var(--ubms-line-height-normal);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+td {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-regular);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.status,
+.badge {
+    font-size: var(--ubms-font-size-xs);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.action-menu-items button {
+    font-size: var(--ubms-font-size-sm-plus);
+    font-weight: var(--ubms-font-weight-regular);
+    line-height: var(--ubms-line-height-normal);
+}
+
+.detail-item strong,
+.profile-item strong {
+    font-size: var(--ubms-font-size-base);
+    font-weight: var(--ubms-font-weight-medium);
+    line-height: var(--ubms-line-height-normal);
+}
+
+body.admin-dashboard .brand-name h2 {
+    font-size: var(--ubms-font-size-lg);
+    letter-spacing: 0.5px;
+}
+
+body.admin-dashboard .empty-budget-state {
+    font-size: var(--ubms-font-size-sm);
+    line-height: var(--ubms-line-height-normal);
+}
+
+body.admin-dashboard .request-name,
+body.admin-dashboard .stat-description span {
+    font-weight: var(--ubms-font-weight-semibold);
+}
+
+@media (max-width: 430px) {
+    .page-heading h1 {
+        font-size: var(--ubms-font-size-xl);
+    }
+}

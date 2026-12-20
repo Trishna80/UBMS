@@ -105,29 +105,34 @@ function ubms_login_throttle(string $action = 'check'): int
     $handle = @fopen($throttleFile, 'c+');
 
     if ($handle === false) {
-        $lastError = error_get_last();
-        $detail = is_array($lastError) ? $lastError['message'] : 'Unknown file error.';
-        throw new RuntimeException('Unable to open login throttle storage: ' . $detail);
+        error_log('UBMS login throttle storage could not be opened.');
+        return 0;
     }
+
+    @chmod($throttleFile, 0600);
 
     if (!flock($handle, LOCK_EX)) {
         fclose($handle);
-        throw new RuntimeException('Unable to lock login throttle storage.');
+        error_log('UBMS login throttle storage could not be locked.');
+        return 0;
     }
 
     try {
         rewind($handle);
         $contents = @stream_get_contents($handle);
         if ($contents === false) {
-            throw new RuntimeException('Unable to read login throttle storage.');
-        }
-
-        $state = $contents === '' ? [] : json_decode($contents, true);
-        if (!is_array($state) || ($contents !== '' && json_last_error() !== JSON_ERROR_NONE)) {
-            throw new RuntimeException('Login throttle storage contains invalid data.');
+            error_log('UBMS login throttle storage could not be read.');
+            $state = [];
+        } else {
+            $state = $contents === '' ? [] : json_decode($contents, true);
+            if (!is_array($state) || json_last_error() !== JSON_ERROR_NONE) {
+                error_log('UBMS login throttle storage was invalid and has been reset.');
+                $state = [];
+            }
         }
 
         $now = time();
+        $validState = [];
         foreach ($state as $key => $entry) {
             if (
                 !is_string($key) ||
@@ -137,12 +142,12 @@ function ubms_login_throttle(string $action = 'check'): int
                 !is_array($entry['failures']) ||
                 !is_numeric($entry['locked_until'])
             ) {
-                throw new RuntimeException('Login throttle storage contains an invalid entry.');
+                continue;
             }
 
             foreach ($entry['failures'] as $timestamp) {
                 if (!is_numeric($timestamp)) {
-                    throw new RuntimeException('Login throttle storage contains an invalid attempt.');
+                    continue 2;
                 }
             }
 
@@ -159,14 +164,15 @@ function ubms_login_throttle(string $action = 'check'): int
                 : 0;
 
             if ($lockedUntil <= $now && !$failures) {
-                unset($state[$key]);
+                continue;
             } else {
-                $state[$key] = [
+                $validState[$key] = [
                     'failures' => $failures,
                     'locked_until' => $lockedUntil
                 ];
             }
         }
+        $state = $validState;
 
         $entry = $state[$addressKey] ?? [
             'failures' => [],
@@ -211,6 +217,16 @@ function ubms_login_throttle(string $action = 'check'): int
         flock($handle, LOCK_UN);
         fclose($handle);
     }
+}
+
+function ubms_role_dashboard(string $role): ?string
+{
+    $routes = [
+        'admin' => 'admin/admin-dash.php',
+        'user' => 'user/user-dashboard.php'
+    ];
+
+    return $routes[$role] ?? null;
 }
 
 function ubms_require_role(PDO $conn, string $requiredRole, string $loginUrl = 'index.php'): void

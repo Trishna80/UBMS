@@ -1,7 +1,8 @@
 
 <?php
-require_once __DIR__ . '/../includes/session.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/dashboard-sankey.php';
 
 ubms_require_authenticated('../index.php');
 
@@ -30,46 +31,65 @@ function formatDashboardCurrency($amount) {
     return 'Rs. ' . number_format((float) $amount, 2);
 }
 
-$dashboardDataAvailable = true;
-$activeBudgetPeriod = null;
-$totalBudget = null;
-$allocatedBudget = null;
-$remainingBudget = null;
-$overallocatedAmount = 0.0;
-$allocationPercentage = null;
-$progressWidth = 0.0;
-$requestCounts = [
-    'submitted' => 0,
-    'under_review' => 0,
-    'approved' => 0,
-    'rejected' => 0
-];
-$additionalRequestStatuses = [];
-$pendingRequestCount = 0;
-$recentRequests = [];
-$departmentOverview = [];
+function ubms_dashboard_default_state(): array
+{
+    return [
+        'budgetPeriodQuerySucceeded' => true,
+        'allocationQuerySucceeded' => true,
+        'requestCountsQuerySucceeded' => true,
+        'recentRequestsQuerySucceeded' => true,
+        'departmentOverviewQuerySucceeded' => true,
+        'activeBudgetPeriod' => null,
+        'totalBudget' => null,
+        'allocatedBudget' => null,
+        'remainingBudget' => null,
+        'overallocatedAmount' => 0.0,
+        'allocationPercentage' => null,
+        'progressWidth' => 0.0,
+        'requestCounts' => [
+            'submitted' => 0,
+            'under_review' => 0,
+            'approved' => 0,
+            'rejected' => 0
+        ],
+        'additionalRequestStatuses' => [],
+        'pendingRequestCount' => 0,
+        'recentRequests' => [],
+        'departmentOverview' => []
+    ];
+}
+
+$dashboardState = ubms_dashboard_default_state();
+extract($dashboardState);
 
 try {
     $activeBudgetPeriodQuery = $conn->query(
-        "SELECT id, period_name, fiscal_year, total_budget
+        "SELECT budget_period_id, period_name, total_budget
          FROM budget_periods
-         WHERE status = 'active'
-         ORDER BY start_date DESC, id DESC
+         WHERE period_status = 'active'
+         ORDER BY start_date DESC, budget_period_id DESC
          LIMIT 1"
     );
     $activeBudgetPeriod = $activeBudgetPeriodQuery->fetch(PDO::FETCH_ASSOC) ?: null;
-
     if ($activeBudgetPeriod) {
         $totalBudget = (float) $activeBudgetPeriod['total_budget'];
+    }
+} catch (PDOException $e) {
+    error_log('UBMS admin dashboard budget period query failed: ' . $e->getMessage());
+    $budgetPeriodQuerySucceeded = false;
+}
 
+if ($budgetPeriodQuerySucceeded && $activeBudgetPeriod) {
+    try {
         $allocationQuery = $conn->prepare(
-            "SELECT COALESCE(SUM(allocated_amount), 0)
-             FROM allocations
-             WHERE budget_period_id = :budget_period_id
-               AND status IN ('approved', 'finalized')"
+            "SELECT COALESCE(SUM(a.allocated_amount), 0)
+             FROM allocations AS a
+             INNER JOIN budget_requests AS br ON br.request_id = a.request_id
+             WHERE br.budget_period_id = :budget_period_id
+               AND a.allocation_status IN ('approved', 'finalized')"
         );
         $allocationQuery->execute([
-            'budget_period_id' => $activeBudgetPeriod['id']
+            'budget_period_id' => $activeBudgetPeriod['budget_period_id']
         ]);
         $allocatedBudget = (float) $allocationQuery->fetchColumn();
 
@@ -79,63 +99,37 @@ try {
             ? ($allocatedBudget / $totalBudget) * 100
             : 0;
         $progressWidth = min(100, max(0, $allocationPercentage));
+    } catch (PDOException $e) {
+        error_log('UBMS admin dashboard allocation query failed: ' . $e->getMessage());
+        $allocationQuerySucceeded = false;
     }
+}
 
+try {
     $requestCountQuery = $conn->query(
-        "SELECT status, COUNT(*) AS status_count
+        "SELECT request_status, COUNT(*) AS status_count
          FROM budget_requests
-         GROUP BY status"
+         GROUP BY request_status"
     );
 
     while ($requestCount = $requestCountQuery->fetch(PDO::FETCH_ASSOC)) {
-        $status = $requestCount['status'];
+        $status = is_string($requestCount['request_status'])
+            ? $requestCount['request_status']
+            : '';
         $count = (int) $requestCount['status_count'];
 
-        if ($status === 'allocated') {
-            $requestCounts['approved'] += $count;
-        } elseif (array_key_exists($status, $requestCounts)) {
+        if (array_key_exists($status, $requestCounts)) {
             $requestCounts[$status] = $count;
         } else {
-            $statusKey = is_string($status) && $status !== '' ? $status : 'unspecified';
+            $statusKey = $status !== '' ? $status : 'unspecified';
             $additionalRequestStatuses[$statusKey] = $count;
         }
     }
 
     $pendingRequestCount = $requestCounts['submitted'] + $requestCounts['under_review'];
-
-    $recentRequestsQuery = $conn->query(
-        "SELECT br.id, br.request_code, br.title, br.requested_amount,
-                br.submitted_at, br.status, d.department_name
-         FROM budget_requests AS br
-         LEFT JOIN departments AS d ON d.id = br.department_id
-         ORDER BY br.submitted_at DESC, br.id DESC
-         LIMIT 5"
-    );
-    $recentRequests = $recentRequestsQuery->fetchAll(PDO::FETCH_ASSOC);
-
-    $departmentOverviewQuery = $conn->query(
-        "SELECT d.id,
-                d.department_name,
-                COUNT(br.id) AS total_requests,
-                COUNT(CASE WHEN br.status = 'submitted' THEN br.id END) AS submitted_requests,
-                COUNT(CASE WHEN br.status IN ('approved', 'allocated') THEN br.id END) AS approved_requests,
-                COALESCE(SUM(br.requested_amount), 0) AS total_requested_amount
-         FROM departments AS d
-         LEFT JOIN budget_requests AS br ON br.department_id = d.id
-         GROUP BY d.id, d.department_name
-         ORDER BY total_requested_amount DESC, d.department_name ASC"
-    );
-    $departmentOverview = $departmentOverviewQuery->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    error_log($e->getMessage());
-    $dashboardDataAvailable = false;
-    $activeBudgetPeriod = null;
-    $totalBudget = null;
-    $allocatedBudget = null;
-    $remainingBudget = null;
-    $overallocatedAmount = 0.0;
-    $allocationPercentage = null;
-    $progressWidth = 0.0;
+    error_log('UBMS admin dashboard request count query failed: ' . $e->getMessage());
+    $requestCountsQuerySucceeded = false;
     $requestCounts = [
         'submitted' => 0,
         'under_review' => 0,
@@ -144,8 +138,91 @@ try {
     ];
     $additionalRequestStatuses = [];
     $pendingRequestCount = 0;
+}
+
+try {
+    $recentRequestsQuery = $conn->query(
+        "SELECT br.request_id AS id, br.request_code,
+                br.request_title AS title, br.requested_amount,
+                br.submitted_at, br.request_status AS status, d.department_name
+         FROM budget_requests AS br
+         LEFT JOIN departments AS d ON d.department_id = br.department_id
+         ORDER BY br.submitted_at DESC, br.request_id DESC
+         LIMIT 5"
+    );
+    $recentRequests = $recentRequestsQuery->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    error_log('UBMS admin dashboard recent requests query failed: ' . $e->getMessage());
+    $recentRequestsQuerySucceeded = false;
     $recentRequests = [];
+}
+
+try {
+    $departmentOverviewQuery = $conn->query(
+        "SELECT d.department_id,
+                d.department_name,
+                COUNT(br.request_id) AS total_requests,
+                COUNT(CASE WHEN br.request_status = 'submitted' THEN br.request_id END) AS submitted_requests,
+                COUNT(CASE WHEN br.request_status = 'approved' THEN br.request_id END) AS approved_requests,
+                COALESCE(SUM(br.requested_amount), 0) AS total_requested_amount
+         FROM departments AS d
+         LEFT JOIN budget_requests AS br ON br.department_id = d.department_id
+         GROUP BY d.department_id, d.department_name
+         ORDER BY total_requested_amount DESC, d.department_name ASC"
+    );
+    $departmentOverview = $departmentOverviewQuery->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    error_log('UBMS admin dashboard department overview query failed: ' . $e->getMessage());
+    $departmentOverviewQuerySucceeded = false;
     $departmentOverview = [];
+}
+
+$sankeyPeriods = [];
+$selectedSankeyPeriodId = null;
+$sankeyPeriodQuerySucceeded = true;
+$sankeyResult = [
+    'state' => 'no-active-period',
+    'warnings' => ['No active budget period is configured. Select a period to view its budget flow.'],
+    'chartData' => ['nodes' => [], 'links' => []]
+];
+$sankeyJson = '';
+
+try {
+    $sankeyPeriods = ubms_dashboard_sankey_get_periods($conn);
+    $periodIds = array_map('intval', array_column($sankeyPeriods, 'budget_period_id'));
+    $requestedSankeyPeriodId = isset($_GET['budget_period_id']) && is_string($_GET['budget_period_id'])
+        ? filter_var($_GET['budget_period_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+        : false;
+    if ($requestedSankeyPeriodId !== false && in_array((int) $requestedSankeyPeriodId, $periodIds, true)) {
+        $selectedSankeyPeriodId = (int) $requestedSankeyPeriodId;
+    } else {
+        foreach ($sankeyPeriods as $period) {
+            if (($period['period_status'] ?? null) === 'active') {
+                $selectedSankeyPeriodId = (int) $period['budget_period_id'];
+                break;
+            }
+        }
+    }
+
+    if ($selectedSankeyPeriodId !== null) {
+        $sankeyResult = ubms_dashboard_sankey_admin_flow($conn, $selectedSankeyPeriodId);
+        $sankeyJson = ubms_dashboard_sankey_json($sankeyResult['chartData']);
+    }
+} catch (PDOException $e) {
+    error_log('UBMS admin dashboard Sankey query failed: ' . $e->getMessage());
+    $sankeyPeriodQuerySucceeded = false;
+    $sankeyResult = [
+        'state' => 'query-error',
+        'warnings' => ['Budget flow information is temporarily unavailable. Please try again later.'],
+        'chartData' => ['nodes' => [], 'links' => []]
+    ];
+} catch (JsonException $e) {
+    error_log('UBMS admin dashboard Sankey data encoding failed: ' . $e->getMessage());
+    $sankeyResult = [
+        'state' => 'query-error',
+        'warnings' => ['Budget flow information could not be prepared. Please try again later.'],
+        'chartData' => ['nodes' => [], 'links' => []]
+    ];
 }
 ?>
 
@@ -158,724 +235,15 @@ try {
 
     <title>UBMS | Dashboard</title>
 
-    <style>
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: Arial, Helvetica, sans-serif;
-            background: #FDF5F7;
-            color: #333;
-            min-height: 100vh;
-        }
-
-        a {
-            text-decoration: none;
-            color: inherit;
-        }
-
-        button {
-            font-family: inherit;
-        }
-
-        .dashboard-layout {
-            display: flex;
-            min-height: 100vh;
-        }
-
-        /* SIDEBAR */
-
-        .sidebar {
-            width: 250px;
-            background: #5A1A32;
-            color: #FFFFFF;
-            display: flex;
-            flex-direction: column;
-            position: fixed;
-            top: 0;
-            left: 0;
-            bottom: 0;
-            z-index: 100;
-            transition: transform 0.3s ease;
-        }
-
-        .sidebar-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 25px 22px;
-            border-bottom: 1px solid rgba(255,255,255,0.12);
-        }
-
-        .sidebar-brand img {
-            width: 43px;
-            height: 43px;
-            object-fit: contain;
-        }
-
-        .brand-name h2 {
-            font-size: 20px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-        }
-
-        .brand-name p {
-            font-size: 10px;
-            color: #E8C9D2;
-            margin-top: 3px;
-        }
-
-        .sidebar-section {
-            padding: 25px 20px 10px;
-            color: #D8B3BF;
-            font-size: 10px;
-            font-weight: 600;
-            letter-spacing: 1.2px;
-            text-transform: uppercase;
-        }
-
-        .sidebar-menu {
-            list-style: none;
-            padding: 0 12px;
-        }
-
-        .sidebar-menu li {
-            margin-bottom: 5px;
-        }
-
-        .sidebar-menu a {
-            display: flex;
-            align-items: center;
-            gap: 13px;
-            padding: 12px 14px;
-            border-radius: 8px;
-            color: #F1DDE3;
-            font-size: 13px;
-            transition: 0.2s ease;
-        }
-
-        .sidebar-menu a .icon-svg,
-        .sidebar-bottom a .icon-svg {
-            width: 18px;
-            height: 18px;
-        }
-
-        .sidebar-bottom form {
-            margin: 0;
-        }
-
-        .sidebar-bottom button {
-            display: flex;
-            align-items: center;
-            gap: 13px;
-            width: 100%;
-            padding: 12px 14px;
-            border: none;
-            border-radius: 8px;
-            background: transparent;
-            color: #F1DDE3;
-            font-size: 13px;
-            text-align: left;
-            cursor: pointer;
-        }
-
-        .sidebar-bottom button:hover {
-            background: rgba(255,255,255,0.10);
-        }
-
-        .sidebar-bottom button .icon-svg {
-            width: 18px;
-            height: 18px;
-        }
-
-        .icon-svg {
-            display: inline-block;
-            width: 1em;
-            height: 1em;
-            flex: none;
-            vertical-align: -0.15em;
-        }
-
-        .icon-library {
-            position: absolute;
-            width: 0;
-            height: 0;
-            overflow: hidden;
-        }
-
-        .menu-toggle .icon-svg {
-            width: 20px;
-            height: 20px;
-        }
-
-        .sidebar-menu a:hover {
-            background: rgba(255,255,255,0.10);
-            color: #FFFFFF;
-        }
-
-        .sidebar-menu a.active {
-            background: #FFFFFF;
-            color: #5A1A32;
-            font-weight: 600;
-        }
-
-        .sidebar-bottom {
-            margin-top: auto;
-            padding: 15px 12px 20px;
-            border-top: 1px solid rgba(255,255,255,0.12);
-        }
-
-        .sidebar-bottom a {
-            display: flex;
-            align-items: center;
-            gap: 13px;
-            padding: 12px 14px;
-            color: #F1DDE3;
-            font-size: 13px;
-            border-radius: 8px;
-        }
-
-        .sidebar-bottom a:hover {
-            background: rgba(255,255,255,0.10);
-        }
-
-        /* MAIN CONTENT */
-
-        .main-content {
-            flex: 1;
-            margin-left: 250px;
-            min-width: 0;
-        }
-
-        /* TOPBAR */
-
-        .topbar {
-            height: 75px;
-            background: #FFFFFF;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0 35px;
-            border-bottom: 1px solid #F0E5E9;
-            position: sticky;
-            top: 0;
-            z-index: 50;
-        }
-
-        .topbar-left {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-        }
-
-        .menu-toggle {
-            display: none;
-            border: none;
-            background: transparent;
-            color: #5A1A32;
-            font-size: 20px;
-            cursor: pointer;
-        }
-
-        .page-heading h1 {
-            font-size: 19px;
-            color: #3E1728;
-            font-weight: 700;
-        }
-
-        .page-heading p {
-            font-size: 11px;
-            color: #92909A;
-            margin-top: 4px;
-        }
-
-        .topbar-right {
-            display: flex;
-            align-items: center;
-            gap: 22px;
-        }
-
-        .profile {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .profile-avatar {
-            width: 37px;
-            height: 37px;
-            border-radius: 50%;
-            background: #F5E1E8;
-            color: #5A1A32;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-weight: 700;
-            font-size: 14px;
-        }
-
-        .profile-info h4 {
-            font-size: 12px;
-            font-weight: 600;
-            color: #3E1728;
-        }
-
-        .profile-info p {
-            font-size: 10px;
-            color: #999;
-            margin-top: 3px;
-        }
-
-        /* DASHBOARD CONTENT */
-
-        .content-wrapper {
-            padding: 30px 35px;
-            max-width: 1600px;
-            margin: auto;
-        }
-
-        .welcome-section {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 28px;
-        }
-
-        .welcome-section h2 {
-            font-size: 22px;
-            color: #3E1728;
-            font-weight: 700;
-        }
-
-        .welcome-section p {
-            color: #88838C;
-            font-size: 12px;
-            margin-top: 7px;
-        }
-
-        .welcome-date {
-            background: #FFFFFF;
-            border: 1px solid #F0E5E9;
-            border-radius: 8px;
-            padding: 10px 15px;
-            color: #77717A;
-            font-size: 11px;
-            white-space: nowrap;
-        }
-
-        /* STATISTICS CARDS */
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 18px;
-            margin-bottom: 25px;
-        }
-
-        .stat-card {
-            background: #FFFFFF;
-            border: 1px solid #F0E5E9;
-            border-radius: 12px;
-            padding: 20px;
-            min-width: 0;
-        }
-
-        .stat-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 18px;
-        }
-
-        .stat-icon {
-            width: 40px;
-            height: 40px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 9px;
-            font-size: 17px;
-        }
-
-        .icon-burgundy {
-            background: #F6E7EC;
-            color: #5A1A32;
-        }
-
-        .icon-rose {
-            background: #FCE9EE;
-            color: #B24C63;
-        }
-
-        .icon-green {
-            background: #E7F5EC;
-            color: #27834B;
-        }
-
-        .icon-orange {
-            background: #FFF1E3;
-            color: #D17A28;
-        }
-
-        .stat-label {
-            font-size: 11px;
-            color: #89838C;
-            font-weight: 500;
-        }
-
-        .stat-value {
-            font-size: 23px;
-            font-weight: 700;
-            color: #3E1728;
-            margin-bottom: 7px;
-        }
-
-        .stat-description {
-            font-size: 10px;
-            color: #99939C;
-        }
-
-        .stat-description span {
-            color: #27834B;
-            font-weight: 600;
-        }
-
-        /* CONTENT GRID */
-
-        .dashboard-grid {
-            display: grid;
-            grid-template-columns: 1.6fr 1fr;
-            gap: 20px;
-            margin-bottom: 25px;
-        }
-
-        .panel {
-            background: #FFFFFF;
-            border: 1px solid #F0E5E9;
-            border-radius: 12px;
-            padding: 22px;
-            min-width: 0;
-        }
-
-        .panel-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 22px;
-        }
-
-        .panel-header h3 {
-            font-size: 14px;
-            color: #3E1728;
-            font-weight: 700;
-        }
-
-        .panel-header p {
-            font-size: 10px;
-            color: #99939C;
-            margin-top: 5px;
-        }
-
-        .view-link {
-            font-size: 11px;
-            color: #B24C63;
-            font-weight: 600;
-            white-space: nowrap;
-        }
-
-        /* BUDGET OVERVIEW */
-
-        .budget-total {
-            margin-bottom: 20px;
-        }
-
-        .budget-total p {
-            font-size: 11px;
-            color: #92909A;
-            margin-bottom: 6px;
-        }
-
-        .budget-total h2 {
-            font-size: 27px;
-            color: #3E1728;
-        }
-
-        .budget-progress {
-            height: 10px;
-            background: #F3E9ED;
-            border-radius: 20px;
-            overflow: hidden;
-            margin: 15px 0 10px;
-        }
-
-        .budget-progress-fill {
-            width: 0;
-            height: 100%;
-            background: #B24C63;
-            border-radius: 20px;
-        }
-
-        .budget-progress-info {
-            display: flex;
-            justify-content: space-between;
-            font-size: 10px;
-            color: #8C8790;
-        }
-
-        .budget-breakdown {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            margin-top: 25px;
-        }
-
-        .breakdown-item {
-            border-left: 3px solid #B24C63;
-            padding-left: 12px;
-        }
-
-        .breakdown-item.remaining {
-            border-left-color: #D8C4CB;
-        }
-
-        .breakdown-item p {
-            font-size: 10px;
-            color: #92909A;
-            margin-bottom: 6px;
-        }
-
-        .breakdown-item h4 {
-            font-size: 17px;
-            color: #3E1728;
-        }
-
-        /* REQUEST SUMMARY */
-
-        .request-summary {
-            display: flex;
-            flex-direction: column;
-            gap: 17px;
-        }
-
-        .request-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-        }
-
-        .request-item-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .request-item-icon {
-            width: 37px;
-            height: 37px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 9px;
-            background: #F8EDF1;
-            color: #8D3451;
-            font-size: 14px;
-        }
-
-        .request-item-info h4 {
-            font-size: 12px;
-            color: #3E1728;
-            font-weight: 600;
-        }
-
-        .request-item-info p {
-            font-size: 10px;
-            color: #99939C;
-            margin-top: 4px;
-        }
-
-        .request-count {
-            font-size: 17px;
-            color: #5A1A32;
-            font-weight: 700;
-        }
-
-        /* RECENT REQUESTS TABLE */
-
-        .table-panel {
-            background: #FFFFFF;
-            border: 1px solid #F0E5E9;
-            border-radius: 12px;
-            padding: 22px;
-            overflow: hidden;
-        }
-
-        .table-container {
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 650px;
-        }
-
-        thead {
-            background: #FCF5F7;
-        }
-
-        th {
-            text-align: left;
-            padding: 13px 12px;
-            font-size: 10px;
-            color: #807680;
-            font-weight: 600;
-            white-space: nowrap;
-        }
-
-        td {
-            padding: 15px 12px;
-            border-bottom: 1px solid #F3EDF0;
-            font-size: 11px;
-            color: #625D65;
-        }
-
-        tbody tr:last-child td {
-            border-bottom: none;
-        }
-
-        .request-name {
-            font-weight: 600;
-            color: #3E1728;
-        }
-
-        .status {
-            display: inline-block;
-            padding: 6px 10px;
-            border-radius: 20px;
-            font-size: 9px;
-            font-weight: 600;
-            white-space: nowrap;
-        }
-
-        .status-pending {
-            background: #FFF4DF;
-            color: #A66A13;
-        }
-
-        .status-approved {
-            background: #E7F5EC;
-            color: #27834B;
-        }
-
-        .status-review {
-            background: #EDEBFA;
-            color: #6554A5;
-        }
-
-        .status-rejected {
-            background: #FCE9E9;
-            color: #B42318;
-        }
-
-        .status-other {
-            background: #F1EFF2;
-            color: #625D65;
-        }
-
-        /* RESPONSIVE DESIGN */
-
-        @media (max-width: 1100px) {
-
-            .stats-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-
-            .dashboard-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        @media (max-width: 700px) {
-
-            .sidebar {
-                transform: translateX(-100%);
-            }
-
-            .sidebar.open {
-                transform: translateX(0);
-            }
-
-            .main-content {
-                margin-left: 0;
-            }
-
-            .topbar {
-                padding: 0 18px;
-                height: 68px;
-            }
-
-            .menu-toggle {
-                display: block;
-            }
-
-            .profile-info {
-                display: none;
-            }
-
-            .content-wrapper {
-                padding: 23px 17px;
-            }
-
-            .welcome-section {
-                align-items: flex-start;
-                flex-direction: column;
-            }
-
-            .welcome-section h2 {
-                font-size: 19px;
-            }
-
-            .stats-grid {
-                gap: 12px;
-            }
-
-            .stat-card {
-                padding: 15px;
-            }
-
-            .stat-value {
-                font-size: 19px;
-            }
-
-            .panel,
-            .table-panel {
-                padding: 17px;
-            }
-
-        }
-
-        @media (max-width: 400px) {
-
-            .stats-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .budget-breakdown {
-                grid-template-columns: 1fr;
-            }
-        }
-
-    </style>
+    <link rel="stylesheet" href="../assets/css/ubms-theme.css">
+    <link rel="stylesheet" href="../assets/css/ubms-layout.css">
+    <link rel="stylesheet" href="../assets/css/ubms-typography.css">
+    <link rel="stylesheet" href="../assets/css/dashboard-sankey.css">
+    <script defer src="../assets/vendor/echarts/echarts.min.js"></script>
+    <script defer src="../assets/js/dashboard-sankey.js"></script>
 </head>
 
-<body>
+<body class="admin-dashboard">
 
 <svg class="icon-library" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
     <symbol id="icon-home" viewBox="0 0 24 24">
@@ -1068,7 +436,7 @@ try {
 
                 <div>
                     <h2>
-                        Welcome back, <?php echo htmlspecialchars($userName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>!
+                        Welcome back, <?php echo ubms_e($userName); ?>!
                     </h2>
 
                 </div>
@@ -1089,11 +457,11 @@ try {
 
                         <div class="stat-icon icon-burgundy">
                             <svg class="icon-svg" aria-hidden="true"><use href="#icon-wallet"></use></svg>
-                    </div>
+                        </div>
                     </div>
 
                     <h2 class="stat-value">
-                        <?php if (!$dashboardDataAvailable): ?>
+                        <?php if (!$budgetPeriodQuerySucceeded): ?>
                             N/A
                         <?php elseif ($activeBudgetPeriod): ?>
                             <?php echo htmlspecialchars(formatDashboardCurrency($totalBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
@@ -1102,15 +470,11 @@ try {
                         <?php endif; ?>
                     </h2>
 
-                    <p class="stat-description">
-                        <?php if (!$dashboardDataAvailable): ?>
-                            Data unavailable
-                        <?php elseif ($activeBudgetPeriod): ?>
-                            <?php echo htmlspecialchars($activeBudgetPeriod['period_name'] . ' (' . $activeBudgetPeriod['fiscal_year'] . ')', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                        <?php else: ?>
-                            No active budget period
-                        <?php endif; ?>
-                    </p>
+                    <?php if (!$budgetPeriodQuerySucceeded): ?>
+                        <p class="stat-description">Data unavailable</p>
+                    <?php elseif ($activeBudgetPeriod): ?>
+                        <p class="stat-description"><?php echo htmlspecialchars($activeBudgetPeriod['period_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
+                    <?php endif; ?>
 
                 </div>
 
@@ -1125,7 +489,7 @@ try {
                     </div>
 
                     <h2 class="stat-value">
-                        <?php if (!$dashboardDataAvailable): ?>
+                        <?php if (!$budgetPeriodQuerySucceeded || ($activeBudgetPeriod && !$allocationQuerySucceeded)): ?>
                             N/A
                         <?php elseif ($activeBudgetPeriod): ?>
                             <?php echo htmlspecialchars(formatDashboardCurrency($allocatedBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
@@ -1134,15 +498,11 @@ try {
                         <?php endif; ?>
                     </h2>
 
-                    <p class="stat-description">
-                        <?php if (!$dashboardDataAvailable): ?>
-                            Data unavailable
-                        <?php elseif ($activeBudgetPeriod): ?>
-                            Approved or finalized allocations
-                        <?php else: ?>
-                            No active budget period
-                        <?php endif; ?>
-                    </p>
+                    <?php if (!$budgetPeriodQuerySucceeded || ($activeBudgetPeriod && !$allocationQuerySucceeded)): ?>
+                        <p class="stat-description">Data unavailable</p>
+                    <?php elseif ($activeBudgetPeriod): ?>
+                        <p class="stat-description">Approved or finalized allocations</p>
+                    <?php endif; ?>
 
                 </div>
 
@@ -1157,7 +517,7 @@ try {
                     </div>
 
                     <h2 class="stat-value">
-                        <?php echo $dashboardDataAvailable ? $pendingRequestCount : 'N/A'; ?>
+                        <?php echo $requestCountsQuerySucceeded ? $pendingRequestCount : 'N/A'; ?>
                     </h2>
 
                     <p class="stat-description">
@@ -1177,11 +537,11 @@ try {
                     </div>
 
                     <h2 class="stat-value">
-                        <?php echo $dashboardDataAvailable ? $requestCounts['approved'] : 'N/A'; ?>
+                        <?php echo $requestCountsQuerySucceeded ? $requestCounts['approved'] : 'N/A'; ?>
                     </h2>
 
                     <p class="stat-description">
-                        Approved or allocated requests
+                        Approved requests
                     </p>
 
                 </div>
@@ -1196,15 +556,11 @@ try {
 
                         <div>
                             <h3>Budget Overview</h3>
-                            <p>
-                                <?php if (!$dashboardDataAvailable): ?>
-                                    Budget information unavailable
-                                <?php elseif ($activeBudgetPeriod): ?>
-                                    <?php echo htmlspecialchars($activeBudgetPeriod['period_name'] . ' (' . $activeBudgetPeriod['fiscal_year'] . ')', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                                <?php else: ?>
-                                    No active budget period
-                                <?php endif; ?>
-                            </p>
+                            <?php if (!$budgetPeriodQuerySucceeded): ?>
+                                <p>Budget information unavailable</p>
+                            <?php elseif ($activeBudgetPeriod): ?>
+                                <p><?php echo htmlspecialchars($activeBudgetPeriod['period_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
+                            <?php endif; ?>
                         </div>
 
                         <a href="allocations.php" class="view-link">
@@ -1213,12 +569,26 @@ try {
 
                     </div>
 
+                    <?php if (!$budgetPeriodQuerySucceeded): ?>
+                        <p class="empty-budget-state" role="status">
+                            Budget period information is temporarily unavailable. Please try again later.
+                        </p>
+                    <?php elseif ($activeBudgetPeriod && !$allocationQuerySucceeded): ?>
+                        <p class="empty-budget-state" role="status">
+                            Allocation information is temporarily unavailable. Please try again later.
+                        </p>
+                    <?php elseif (!$activeBudgetPeriod): ?>
+                        <p class="empty-budget-state" role="status">
+                            No active budget period is configured. Budget totals and allocation percentages will appear when an active period is available.
+                        </p>
+                    <?php endif; ?>
+
                     <div class="budget-total">
 
                         <p>Active Period Budget</p>
 
                         <h2>
-                            <?php if (!$dashboardDataAvailable): ?>
+                            <?php if (!$budgetPeriodQuerySucceeded): ?>
                                 N/A
                             <?php elseif ($activeBudgetPeriod): ?>
                                 <?php echo htmlspecialchars(formatDashboardCurrency($totalBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
@@ -1229,23 +599,19 @@ try {
 
                     </div>
 
-                    <div class="budget-progress">
-                        <div
-                            class="budget-progress-fill"
-                            style="width: <?php echo htmlspecialchars((string)$progressWidth); ?>%;"
-                        ></div>
-                    </div>
+                    <?php if ($budgetPeriodQuerySucceeded && $activeBudgetPeriod && $allocationQuerySucceeded && $totalBudget > 0): ?>
+                        <div class="budget-progress">
+                            <div
+                                class="budget-progress-fill"
+                                style="width: <?php echo htmlspecialchars((string)$progressWidth); ?>%;"
+                            ></div>
+                        </div>
 
-                    <div class="budget-progress-info">
-                        <?php if (!$dashboardDataAvailable): ?>
-                            <span>Budget figures unavailable</span>
-                        <?php elseif ($activeBudgetPeriod): ?>
+                        <div class="budget-progress-info">
                             <span><?php echo number_format($allocationPercentage, 1); ?>% Allocated</span>
                             <span><?php echo number_format(max(0, 100 - $allocationPercentage), 1); ?>% Unallocated</span>
-                        <?php else: ?>
-                            <span>No active budget period</span>
-                        <?php endif; ?>
-                    </div>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="budget-breakdown">
 
@@ -1253,7 +619,7 @@ try {
 
                             <p>Allocated Amount</p>
                             <h4>
-                                <?php if (!$dashboardDataAvailable): ?>
+                                <?php if (!$budgetPeriodQuerySucceeded || ($activeBudgetPeriod && !$allocationQuerySucceeded)): ?>
                                     N/A
                                 <?php elseif ($activeBudgetPeriod): ?>
                                     <?php echo htmlspecialchars(formatDashboardCurrency($allocatedBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
@@ -1268,7 +634,7 @@ try {
 
                             <p>Remaining Budget</p>
                             <h4>
-                                <?php if (!$dashboardDataAvailable): ?>
+                                <?php if (!$budgetPeriodQuerySucceeded || ($activeBudgetPeriod && !$allocationQuerySucceeded)): ?>
                                     N/A
                                 <?php elseif ($activeBudgetPeriod): ?>
                                     <?php echo htmlspecialchars(formatDashboardCurrency($remainingBudget), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
@@ -1277,7 +643,7 @@ try {
                                 <?php endif; ?>
                             </h4>
 
-                            <?php if ($dashboardDataAvailable && $activeBudgetPeriod && $overallocatedAmount > 0): ?>
+                            <?php if ($budgetPeriodQuerySucceeded && $allocationQuerySucceeded && $activeBudgetPeriod && $overallocatedAmount > 0): ?>
                                 <p class="stat-description">
                                     Over-allocated by <?php echo htmlspecialchars(formatDashboardCurrency($overallocatedAmount), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
                                 </p>
@@ -1321,7 +687,7 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['submitted'] : 'N/A'; ?></span>
+                            <span class="request-count"><?php echo $requestCountsQuerySucceeded ? $requestCounts['submitted'] : 'N/A'; ?></span>
 
                         </div>
 
@@ -1335,12 +701,12 @@ try {
 
                                 <div class="request-item-info">
                                     <h4>Approved Requests</h4>
-                                    <p>Approved or allocated</p>
+                                    <p>Approved requests</p>
                                 </div>
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['approved'] : 'N/A'; ?></span>
+                            <span class="request-count"><?php echo $requestCountsQuerySucceeded ? $requestCounts['approved'] : 'N/A'; ?></span>
 
                         </div>
 
@@ -1359,7 +725,7 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['under_review'] : 'N/A'; ?></span>
+                            <span class="request-count"><?php echo $requestCountsQuerySucceeded ? $requestCounts['under_review'] : 'N/A'; ?></span>
 
                         </div>
 
@@ -1378,11 +744,11 @@ try {
 
                             </div>
 
-                            <span class="request-count"><?php echo $dashboardDataAvailable ? $requestCounts['rejected'] : 'N/A'; ?></span>
+                            <span class="request-count"><?php echo $requestCountsQuerySucceeded ? $requestCounts['rejected'] : 'N/A'; ?></span>
 
                         </div>
 
-                        <?php if ($dashboardDataAvailable): ?>
+                        <?php if ($requestCountsQuerySucceeded): ?>
                             <?php foreach ($additionalRequestStatuses as $additionalStatus => $statusCount): ?>
                                 <div class="request-item">
                                     <div class="request-item-left">
@@ -1403,6 +769,81 @@ try {
 
                 </div>
 
+            </section>
+
+            <section class="dashboard-sankey-section panel" aria-labelledby="universityBudgetFlowHeading">
+                <div class="dashboard-sankey-header">
+                    <div>
+                        <h2 id="universityBudgetFlowHeading">University Budget Flow</h2>
+                        <p>Follow approved and finalized allocations from the institution budget to individual requests.</p>
+                    </div>
+                    <form class="dashboard-sankey-period-form" method="get" action="admin-dash.php">
+                        <div>
+                            <label for="sankeyBudgetPeriod">Budget period</label>
+                            <select id="sankeyBudgetPeriod" name="budget_period_id" <?php echo !$sankeyPeriodQuerySucceeded || !$sankeyPeriods ? 'disabled' : ''; ?>>
+                                <?php if (!$sankeyPeriods): ?>
+                                    <option value="">No budget periods available</option>
+                                <?php else: ?>
+                                    <?php if ($selectedSankeyPeriodId === null): ?>
+                                        <option value="" selected>Select a budget period</option>
+                                    <?php endif; ?>
+                                    <?php foreach ($sankeyPeriods as $period): ?>
+                                        <?php
+                                        $periodId = (int) $period['budget_period_id'];
+                                        $periodStatus = ucfirst((string) ($period['period_status'] ?? 'unknown'));
+                                        $periodOptionLabel = (string) $period['period_name'] . ' (' . $periodStatus . ')';
+                                        ?>
+                                        <option value="<?php echo $periodId; ?>" <?php echo $selectedSankeyPeriodId === $periodId ? 'selected' : ''; ?>>
+                                            <?php echo htmlspecialchars($periodOptionLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </select>
+                        </div>
+                        <button class="button button-secondary" type="submit" <?php echo !$sankeyPeriodQuerySucceeded || !$sankeyPeriods ? 'disabled' : ''; ?>>View period</button>
+                    </form>
+                </div>
+
+                <?php if (
+                    isset($sankeyResult['period']) &&
+                    in_array($sankeyResult['state'] ?? '', ['ready', 'overallocated', 'zero-budget'], true)
+                ): ?>
+                    <p class="dashboard-sankey-summary">
+                        <?php echo htmlspecialchars((string) $sankeyResult['period']['period_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                        · Budget: <?php echo ubms_dashboard_sankey_format_cents((int) ($sankeyResult['budgetCents'] ?? 0)); ?>
+                        · Approved/finalized allocations: <?php echo ubms_dashboard_sankey_format_cents((int) ($sankeyResult['allocatedCents'] ?? 0)); ?>
+                        · Unallocated: <?php echo isset($sankeyResult['unallocatedCents'])
+                            ? ubms_dashboard_sankey_format_cents((int) $sankeyResult['unallocatedCents'])
+                            : 'Not available'; ?>
+                    </p>
+                <?php endif; ?>
+
+                <?php foreach (($sankeyResult['warnings'] ?? []) as $warning): ?>
+                    <?php
+                    $warningClass = in_array($sankeyResult['state'] ?? '', ['query-error', 'invalid-data', 'invalid-period', 'overallocated'], true)
+                        ? 'dashboard-sankey-message--error'
+                        : 'dashboard-sankey-message--warning';
+                    ?>
+                    <p class="dashboard-sankey-message <?php echo $warningClass; ?>" role="status">
+                        <?php echo htmlspecialchars((string) $warning, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                    </p>
+                <?php endforeach; ?>
+
+                <?php if (!empty($sankeyResult['chartData']['links'])): ?>
+                    <div class="dashboard-sankey-viewport">
+                        <div
+                            id="universityBudgetFlowChart"
+                            class="dashboard-sankey-canvas"
+                            data-sankey-chart
+                            data-chart-data-id="universityBudgetFlowData"
+                            data-request-details-url="requests.php"
+                            role="img"
+                            aria-label="Interactive university budget flow Sankey chart"
+                        ><span class="dashboard-sankey-fallback">Interactive chart loading. If it does not appear, reload the page or contact support.</span></div>
+                    </div>
+                    <script id="universityBudgetFlowData" type="application/json"><?php echo $sankeyJson; ?></script>
+                    <p class="dashboard-sankey-help">Hover for amounts. Click a department to highlight its requests, or click a request to open its details.</p>
+                <?php endif; ?>
             </section>
 
             <section class="table-panel">
@@ -1429,7 +870,7 @@ try {
                                 <th>Request ID</th>
                                 <th>Request Title</th>
                                 <th>Department</th>
-                                <th>Requested Amount</th>
+                                <th class="amount-cell">Requested Amount</th>
                                 <th>Submission Date</th>
                                 <th>Status</th>
                             </tr>
@@ -1446,7 +887,7 @@ try {
                                     $statusClass = [
                                         'submitted' => 'status-pending',
                                         'approved' => 'status-approved',
-                                        'allocated' => 'status-approved',
+                                        'partially_approved' => 'status-approved',
                                         'under_review' => 'status-review',
                                         'rejected' => 'status-rejected'
                                     ][$requestStatus] ?? 'status-other';
@@ -1467,7 +908,7 @@ try {
                                         <td><?php echo htmlspecialchars((string) $requestIdentifier, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                                         <td class="request-name"><?php echo htmlspecialchars((string) $request['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                                         <td><?php echo htmlspecialchars((string) ($request['department_name'] ?? 'Unknown department'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
-                                        <td><?php echo htmlspecialchars(formatDashboardCurrency($request['requested_amount']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+                                        <td class="amount-cell"><?php echo htmlspecialchars(formatDashboardCurrency($request['requested_amount']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                                         <td><?php echo htmlspecialchars($submissionDate, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                                         <td>
                                             <span class="status <?php echo htmlspecialchars($statusClass, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
@@ -1476,7 +917,7 @@ try {
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
-                            <?php elseif (!$dashboardDataAvailable): ?>
+                            <?php elseif (!$recentRequestsQuerySucceeded): ?>
                                 <tr>
                                     <td colspan="6">Request data is unavailable.</td>
                                 </tr>
@@ -1494,7 +935,7 @@ try {
 
             </section>
 
-            <section class="table-panel" style="margin-top: 25px;">
+            <section class="table-panel">
 
                 <div class="panel-header">
 
@@ -1514,14 +955,14 @@ try {
                                 <th>Department</th>
                                 <th>Total Requests</th>
                                 <th>Submitted</th>
-                                <th>Approved / Allocated</th>
+                                <th>Approved</th>
                                 <th>Total Requested</th>
                             </tr>
                         </thead>
 
                         <tbody>
 
-                            <?php if (!$dashboardDataAvailable): ?>
+                            <?php if (!$departmentOverviewQuerySucceeded): ?>
                                 <tr>
                                     <td colspan="5">Department data is unavailable.</td>
                                 </tr>
