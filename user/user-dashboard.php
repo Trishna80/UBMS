@@ -87,148 +87,52 @@ if ($departmentId !== null) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>UBMS | User Dashboard</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            background: #FCF8F9;
-            color: #33232A;
-            font-family: Roboto, Arial, Helvetica, sans-serif;
-        }
-        a { color: inherit; text-decoration: none; }
-        button { font: inherit; }
-        .dashboard-layout { min-height: 100vh; }
-        .sidebar {
-            position: fixed;
-            inset: 0 auto 0 0;
-            display: flex;
-            width: 250px;
-            flex-direction: column;
-            background: #5A1A32;
-            color: #fff;
-        }
-        .sidebar-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 22px;
-            border-bottom: 1px solid rgba(255,255,255,.12);
-        }
-        .sidebar-brand img { width: 43px; height: 43px; object-fit: contain; }
-        .brand-name h2 { margin: 0; font-size: 20px; }
-        .brand-name p { margin: 4px 0 0; color: #E8C9D2; font-size: 10px; }
-        .sidebar-section {
-            margin: 22px 20px 8px;
-            color: #D8B3BF;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-        }
-        .sidebar-menu { margin: 0; padding: 0 12px; list-style: none; }
-        .sidebar-menu a, .sidebar-bottom button {
-            display: block;
-            width: 100%;
-            padding: 12px 14px;
-            border: 0;
-            border-radius: 8px;
-            background: transparent;
-            color: #F1DDE3;
-            cursor: pointer;
-            font-size: 13px;
-            text-align: left;
-        }
-        .sidebar-menu a:hover, .sidebar-bottom button:hover { background: rgba(255,255,255,.1); }
-        .sidebar-menu a[aria-current="page"] { background: #fff; color: #5A1A32; font-weight: 700; }
-        .sidebar-bottom { margin-top: auto; padding: 15px 12px 20px; border-top: 1px solid rgba(255,255,255,.12); }
-        .sidebar-bottom form { margin: 0; }
-        .main-content { min-height: 100vh; margin-left: 250px; }
-        .topbar {
-            display: flex;
-            min-height: 75px;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            padding: 12px 30px;
-            background: #fff;
-            border-bottom: 1px solid #F0E5E9;
-        }
-        .page-heading h1 { margin: 0; color: #5A1A32; font-size: 20px; }
-        .page-heading p { margin: 5px 0 0; color: #756871; font-size: 12px; }
-        .profile { display: flex; align-items: center; gap: 10px; color: #5A1A32; font-size: 13px; font-weight: 700; }
-        .profile-avatar {
-            display: grid;
-            width: 36px;
-            height: 36px;
-            place-items: center;
-            border-radius: 50%;
-            background: #F4E5EA;
-        }
-        .content-wrapper { max-width: 1440px; margin: 0 auto; padding: 24px 30px; }
-        .section { margin-bottom: 24px; scroll-margin-top: 20px; }
-        .section-heading { margin: 0 0 14px; color: #5A1A32; font-size: 18px; }
-        .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; }
-        .summary-card, .panel {
-            border: 1px solid #EADCE1;
-            border-radius: 10px;
-            background: #fff;
-        }
-        .summary-card { padding: 18px; }
-        .summary-card span { display: block; color: #756871; font-size: 12px; }
-        .summary-card strong { display: block; margin-top: 9px; color: #5A1A32; font-size: 20px; }
-        .panel { padding: 20px; }
-        .notice {
-            margin: 0 0 16px;
-            padding: 13px 15px;
-            border: 1px solid #EAD1DA;
-            border-radius: 8px;
-            background: #F8E9EE;
-            color: #5A1A32;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-        .empty-state { margin: 0; color: #756871; font-size: 13px; line-height: 1.6; }
-        .profile-note { margin-top: 12px; }
-        .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-        .profile-item span { display: block; color: #756871; font-size: 12px; }
-        .profile-item strong { display: block; margin-top: 5px; overflow-wrap: anywhere; color: #33232A; font-size: 14px; }
-        a:focus-visible, button:focus-visible { outline: 2px solid #B24C63; outline-offset: 3px; }
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after {
-                scroll-behavior: auto !important;
-                transition-duration: 0.01ms !important;
-                animation-duration: 0.01ms !important;
-                animation-iteration-count: 1 !important;
-            }
-        }
-        @media (max-width: 900px) {
-            .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        @media (max-width: 700px) {
-            .sidebar { position: static; width: auto; }
-            .sidebar-section { margin-top: 16px; }
-            .sidebar-menu { display: flex; flex-wrap: wrap; gap: 4px; }
-            .sidebar-menu a { padding: 10px; }
-            .sidebar-bottom { margin-top: 8px; padding-top: 8px; }
-            .main-content { min-height: auto; margin-left: 0; }
-            .topbar { padding: 14px 18px; }
-            .content-wrapper { padding: 20px 14px; }
-        }
-        @media (max-width: 430px) {
-            .summary-grid, .profile-grid { grid-template-columns: 1fr; }
-            .topbar { align-items: flex-start; flex-direction: column; }
-        }
-    </style>
     <link rel="stylesheet" href="../assets/css/ubms-theme.css">
-    <link rel="stylesheet" href="../assets/css/ubms-layout.css">
+    <link rel="stylesheet" href="../assets/css/ubms-layout.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/ubms-layout.css'); ?>">
     <link rel="stylesheet" href="../assets/css/ubms-typography.css">
-    <link rel="stylesheet" href="../assets/css/dashboard-sankey.css">
+    <link rel="stylesheet" href="../assets/css/dashboard-sankey.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/dashboard-sankey.css'); ?>">
     <script defer src="../assets/vendor/echarts/echarts.min.js"></script>
-    <script defer src="../assets/js/dashboard-sankey.js"></script>
+    <script defer src="../assets/js/dashboard-sankey.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/dashboard-sankey.js'); ?>"></script>
 </head>
 <body class="ubms-app-layout ubms-user-workspace">
+<svg class="icon-library" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-home" viewBox="0 0 24 24">
+        <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-file" viewBox="0 0 24 24">
+        <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-gear" viewBox="0 0 24 24">
+        <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 3.1-.2-.1a1.7 1.7 0 0 0-1.9.3l-.2.2h-3.6l-.1-.2a1.7 1.7 0 0 0-1.6-1.1h-.3l-3.1-1.8.1-.2a1.7 1.7 0 0 0-.3-1.9l-.2-.2v-3.6l.2-.1a1.7 1.7 0 0 0 1.1-1.6v-.3l1.8-3.1.2.1a1.7 1.7 0 0 0 1.9-.3l.2-.2h3.6l.1.2a1.7 1.7 0 0 0 1.6 1.1h.3l3.1 1.8-.1.2a1.7 1.7 0 0 0 .3 1.9l.2.2v3.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-logout" viewBox="0 0 24 24">
+        <path d="M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24">
+        <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="m8 12 2.5 2.5L16 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="m9 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+</svg>
 <div class="dashboard-layout">
-    <aside class="sidebar" aria-label="User navigation">
+    <aside class="sidebar" id="sidebar" aria-label="User navigation">
         <div class="sidebar-brand">
             <img src="../assets/images/ku-logo.png" alt="Kathmandu University Logo">
             <div class="brand-name"><h2>UBMS</h2><p>KU Budget Management</p></div>
@@ -236,67 +140,58 @@ if ($departmentId !== null) {
         <p class="sidebar-section">My Workspace</p>
         <nav aria-label="Main navigation">
             <ul class="sidebar-menu">
-                <li><a href="#overview" aria-current="page">Dashboard</a></li>
-                <li><a href="#my-requests">My Budget Requests</a></li>
-                <li><a href="#submit-request">Submit Budget Request</a></li>
-                <li><a href="#my-profile">My Profile</a></li>
-                <li><a href="#settings">Settings</a></li>
+                <li><a href="#overview" aria-current="page"><svg class="icon-svg" aria-hidden="true"><use href="#icon-home"></use></svg>Dashboard</a></li>
+                <li><a href="#my-requests"><svg class="icon-svg" aria-hidden="true"><use href="#icon-file"></use></svg>My Budget Requests</a></li>
+                <li><a href="#submit-request"><svg class="icon-svg" aria-hidden="true"><use href="#icon-plus"></use></svg>Submit Budget Request</a></li>
+            </ul>
+            <p class="sidebar-section">Account</p>
+            <ul class="sidebar-menu">
+                <li><a href="#my-profile"><svg class="icon-svg" aria-hidden="true"><use href="#icon-user"></use></svg>My Profile</a></li>
+                <li><a href="#settings"><svg class="icon-svg" aria-hidden="true"><use href="#icon-gear"></use></svg>Settings</a></li>
             </ul>
         </nav>
         <div class="sidebar-bottom">
             <form method="post" action="../logout.php">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
-                <button type="submit">Sign Out</button>
+                <button type="submit"><svg class="icon-svg" aria-hidden="true"><use href="#icon-logout"></use></svg>Sign Out</button>
             </form>
         </div>
     </aside>
 
     <main class="main-content">
         <header class="topbar">
+        <div class="topbar-left">
+            <button
+                class="menu-toggle"
+                id="menuToggle"
+                type="button"
+                aria-label="Toggle navigation"
+                aria-controls="sidebar"
+                aria-expanded="false"
+            >
+                <svg class="icon-svg" aria-hidden="true"><use href="#icon-menu"></use></svg>
+            </button>
             <div class="page-heading">
                 <h1>My Dashboard</h1>
                 <p>University Budget Management System</p>
             </div>
+            </div>
+        <div class="topbar-right">
             <div class="profile">
                 <span class="profile-avatar" aria-hidden="true"><?php echo htmlspecialchars(strtoupper(substr($userName, 0, 1)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></span>
-                <span><?php echo htmlspecialchars($userName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></span>
+                <div class="profile-info">
+                    <h4><?php echo htmlspecialchars($userName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
+                    <p>User</p>
+                </div>
+                </div>
             </div>
         </header>
 
         <div class="content-wrapper">
-            <section id="overview" class="section" aria-labelledby="overviewHeading">
-                <h2 class="section-heading" id="overviewHeading">Request Overview</h2>
-                <p class="notice" role="status">
-                    Request overview counters are not available in this workspace. The department-only flow below uses verified request and allocation records for the active budget period.
-                </p>
-                <div class="summary-grid" aria-label="Personal budget request totals unavailable">
-                    <article class="summary-card"><span>Total Requests</span><strong>Unavailable</strong></article>
-                    <article class="summary-card"><span>Pending Requests</span><strong>Unavailable</strong></article>
-                    <article class="summary-card"><span>Approved Requests</span><strong>Unavailable</strong></article>
-                    <article class="summary-card"><span>Rejected Requests</span><strong>Unavailable</strong></article>
-                </div>
-            </section>
-
             <section id="department-budget-flow" class="section dashboard-sankey-section panel" aria-labelledby="departmentBudgetFlowHeading">
                 <div class="dashboard-sankey-header">
-                    <div>
-                        <h2 id="departmentBudgetFlowHeading">My Department's Budget Flow</h2>
-                        <p>See how requests in your assigned department move from requested value to actual funding.</p>
-                    </div>
+                    <h2 id="departmentBudgetFlowHeading">My Department's Budget Flow</h2>
                 </div>
-
-                <?php if (
-                    isset($activeSankeyPeriod) &&
-                    $activeSankeyPeriod &&
-                    isset($sankeyResult['totalRequestedCents']) &&
-                    in_array($sankeyResult['state'] ?? '', ['ready', 'no-requests', 'zero-request-value'], true)
-                ): ?>
-                    <p class="dashboard-sankey-summary">
-                        Active period: <?php echo htmlspecialchars((string) $activeSankeyPeriod['period_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                        · Total requested value: <?php echo ubms_dashboard_sankey_format_cents((int) $sankeyResult['totalRequestedCents']); ?>
-                        · Recorded approved/finalized funding: <?php echo ubms_dashboard_sankey_format_cents((int) ($sankeyResult['recordedFundedCents'] ?? 0)); ?>
-                    </p>
-                <?php endif; ?>
 
                 <?php if (($sankeyResult['state'] ?? '') === 'no-requests'): ?>
                     <p class="dashboard-sankey-message" role="status">No budget requests were found for your department in the active budget period.</p>
@@ -327,7 +222,59 @@ if ($departmentId !== null) {
                         ><span class="dashboard-sankey-fallback">Interactive chart loading. If it does not appear, reload the page or contact support.</span></div>
                     </div>
                     <script id="departmentBudgetFlowData" type="application/json"><?php echo $sankeyJson; ?></script>
-                    <p class="dashboard-sankey-help">Hover over a flow to compare requested value with actual approved or finalized funding.</p>
+                <?php endif; ?>
+            </section>
+
+            <section id="overview" class="section" aria-labelledby="overviewHeading">
+                <h2 class="section-heading" id="overviewHeading">Request Overview</h2>
+                <?php if (isset($sankeyResult['requestStatusCounts']) && is_array($sankeyResult['requestStatusCounts'])): ?>
+                    <?php $requestStatusCounts = $sankeyResult['requestStatusCounts']; ?>
+                    <div class="stats-grid" aria-label="Department request totals">
+                        <article class="stat-card">
+                            <div class="stat-top">
+                                <span class="stat-label">Total Requests</span>
+                                <div class="stat-icon icon-burgundy"><svg class="icon-svg" aria-hidden="true"><use href="#icon-file"></use></svg></div>
+                            </div>
+                            <h3 class="stat-value"><?php echo (int) $requestStatusCounts['total']; ?></h3>
+                            <p class="stat-description">In the active budget period</p>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-top">
+                                <span class="stat-label">Pending Requests</span>
+                                <div class="stat-icon icon-orange"><svg class="icon-svg" aria-hidden="true"><use href="#icon-clock"></use></svg></div>
+                            </div>
+                            <h3 class="stat-value"><?php echo (int) $requestStatusCounts['pending']; ?></h3>
+                            <p class="stat-description">Submitted or under review</p>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-top">
+                                <span class="stat-label">Approved Requests</span>
+                                <div class="stat-icon icon-green"><svg class="icon-svg" aria-hidden="true"><use href="#icon-check"></use></svg></div>
+                            </div>
+                            <h3 class="stat-value"><?php echo (int) $requestStatusCounts['approved']; ?></h3>
+                            <p class="stat-description">Approved requests</p>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-top">
+                                <span class="stat-label">Rejected Requests</span>
+                                <div class="stat-icon icon-rose"><svg class="icon-svg" aria-hidden="true"><use href="#icon-x"></use></svg></div>
+                            </div>
+                            <h3 class="stat-value"><?php echo (int) $requestStatusCounts['rejected']; ?></h3>
+                            <p class="stat-description">Rejected requests</p>
+                        </article>
+                    </div>
+                <?php else: ?>
+                    <div class="panel">
+                        <p class="empty-state" role="status">
+                            <?php if ($departmentId === null): ?>
+                                Request totals will be available when your account is assigned to a department.
+                            <?php elseif (!$activeSankeyPeriod): ?>
+                                Request totals will be available when an active budget period is configured.
+                            <?php else: ?>
+                                Request totals are temporarily unavailable.
+                            <?php endif; ?>
+                        </p>
+                    </div>
                 <?php endif; ?>
             </section>
 
@@ -366,5 +313,42 @@ if ($departmentId !== null) {
         </div>
     </main>
 </div>
+<script>
+    const menuToggle = document.getElementById('menuToggle');
+    const sidebar = document.getElementById('sidebar');
+
+    function setSidebarOpen(isOpen) {
+        sidebar.classList.toggle('open', isOpen);
+        menuToggle.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    menuToggle.addEventListener('click', function () {
+        setSidebarOpen(!sidebar.classList.contains('open'));
+    });
+
+    document.addEventListener('click', function (event) {
+        if (
+            window.innerWidth <= 700 &&
+            !sidebar.contains(event.target) &&
+            !menuToggle.contains(event.target)
+        ) {
+            setSidebarOpen(false);
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            setSidebarOpen(false);
+        }
+    });
+
+    document.querySelectorAll('.sidebar-menu a').forEach(function (link) {
+        link.addEventListener('click', function () {
+            if (window.innerWidth <= 700) {
+                setSidebarOpen(false);
+            }
+        });
+    });
+</script>
 </body>
 </html>
