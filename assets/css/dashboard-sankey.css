@@ -1,68 +1,21 @@
 .dashboard-sankey-section {
     margin-bottom: 24px;
-    padding: 24px;
+    padding: 22px;
+    background: #FFFFFF;
 }
 
 .dashboard-sankey-header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 14px;
+    align-items: center;
+    margin-bottom: 8px;
 }
 
 .dashboard-sankey-header h2 {
     margin: 0;
-    color: var(--ubms-navy);
-    font-size: 20px;
-    font-weight: 600;
+    color: #28415A;
+    font-size: 21px;
+    font-weight: 650;
     line-height: 1.25;
-}
-
-.dashboard-sankey-header p,
-.dashboard-sankey-summary,
-.dashboard-sankey-help {
-    margin: 6px 0 0;
-    color: var(--ubms-text-secondary);
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.dashboard-sankey-period-form {
-    display: flex;
-    align-items: flex-end;
-    gap: 10px;
-    flex: 0 0 auto;
-}
-
-.dashboard-sankey-period-form label {
-    display: block;
-    margin-bottom: 5px;
-    color: var(--ubms-text-secondary);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.dashboard-sankey-period-form select {
-    min-width: 220px;
-    min-height: 40px;
-    padding: 8px 10px;
-    border: 1px solid var(--ubms-border);
-    border-radius: 7px;
-    background: var(--ubms-surface);
-    color: var(--ubms-text);
-}
-
-.dashboard-sankey-period-form select:focus-visible,
-.dashboard-sankey-period-form button:focus-visible {
-    outline: 3px solid var(--ubms-light-blue);
-    outline-offset: 2px;
-}
-
-.dashboard-sankey-summary {
-    margin: 0 0 12px;
-    color: var(--ubms-text);
-    font-variant-numeric: tabular-nums;
 }
 
 .dashboard-sankey-message {
@@ -93,16 +46,18 @@
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
-    border: 1px solid var(--ubms-border);
-    border-radius: 8px;
-    background: var(--ubms-surface);
-    scrollbar-color: #A9BBD0 var(--ubms-background-secondary);
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid #E8EDF2;
+    border-radius: 10px;
+    background: #FFFFFF;
+    scrollbar-color: #B5C4D0 #F5F8FA;
 }
 
 .dashboard-sankey-canvas {
     width: 100%;
-    min-width: 760px;
-    height: 480px;
+    min-width: 0;
+    height: 320px;
 }
 
 .dashboard-sankey-fallback {
@@ -116,11 +71,6 @@
     text-align: center;
 }
 
-.dashboard-sankey-help {
-    margin-top: 10px;
-    font-size: 12px;
-}
-
 .dashboard-sankey-tooltip {
     max-width: 320px;
     line-height: 1.55;
@@ -132,46 +82,25 @@
 
 @media (max-width: 900px) {
     .dashboard-sankey-section {
-        padding: 20px;
+        padding: 18px;
     }
 
-    .dashboard-sankey-header {
-        flex-wrap: wrap;
+    .dashboard-sankey-canvas {
+        height: 300px;
     }
 }
 
 @media (max-width: 700px) {
     .dashboard-sankey-section {
-        padding: 18px;
+        padding: 16px;
     }
-
-    .dashboard-sankey-header {
-        align-items: stretch;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    .dashboard-sankey-period-form {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-    .dashboard-sankey-period-form select,
-    .dashboard-sankey-period-form button {
-        width: 100%;
-    }
-
     .dashboard-sankey-canvas {
-        min-width: 740px;
+        height: 270px;
     }
 }
 
 @media (max-width: 430px) {
-    .dashboard-sankey-section {
-        padding: 16px;
-    }
-
     .dashboard-sankey-header h2 {
-        font-size: 18px;
+        font-size: 19px;
     }
 }

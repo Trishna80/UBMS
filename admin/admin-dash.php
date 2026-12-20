@@ -179,28 +179,19 @@ try {
 
 $sankeyPeriods = [];
 $selectedSankeyPeriodId = null;
-$sankeyPeriodQuerySucceeded = true;
 $sankeyResult = [
     'state' => 'no-active-period',
-    'warnings' => ['No active budget period is configured. Select a period to view its budget flow.'],
+    'warnings' => ['A budget flow will appear when an active period is configured.'],
     'chartData' => ['nodes' => [], 'links' => []]
 ];
 $sankeyJson = '';
 
 try {
     $sankeyPeriods = ubms_dashboard_sankey_get_periods($conn);
-    $periodIds = array_map('intval', array_column($sankeyPeriods, 'budget_period_id'));
-    $requestedSankeyPeriodId = isset($_GET['budget_period_id']) && is_string($_GET['budget_period_id'])
-        ? filter_var($_GET['budget_period_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
-        : false;
-    if ($requestedSankeyPeriodId !== false && in_array((int) $requestedSankeyPeriodId, $periodIds, true)) {
-        $selectedSankeyPeriodId = (int) $requestedSankeyPeriodId;
-    } else {
-        foreach ($sankeyPeriods as $period) {
-            if (($period['period_status'] ?? null) === 'active') {
-                $selectedSankeyPeriodId = (int) $period['budget_period_id'];
-                break;
-            }
+    foreach ($sankeyPeriods as $period) {
+        if (($period['period_status'] ?? null) === 'active') {
+            $selectedSankeyPeriodId = (int) $period['budget_period_id'];
+            break;
         }
     }
 
@@ -210,7 +201,6 @@ try {
     }
 } catch (PDOException $e) {
     error_log('UBMS admin dashboard Sankey query failed: ' . $e->getMessage());
-    $sankeyPeriodQuerySucceeded = false;
     $sankeyResult = [
         'state' => 'query-error',
         'warnings' => ['Budget flow information is temporarily unavailable. Please try again later.'],
@@ -548,6 +538,38 @@ try {
 
             </section>
 
+            <section class="dashboard-sankey-section panel" aria-labelledby="universityBudgetFlowHeading">
+                <div class="dashboard-sankey-header">
+                    <h2 id="universityBudgetFlowHeading">University Budget Flow</h2>
+                </div>
+
+                <?php foreach (($sankeyResult['warnings'] ?? []) as $warning): ?>
+                    <?php
+                    $warningClass = in_array($sankeyResult['state'] ?? '', ['query-error', 'invalid-data', 'invalid-period', 'overallocated'], true)
+                        ? 'dashboard-sankey-message--error'
+                        : 'dashboard-sankey-message--warning';
+                    ?>
+                    <p class="dashboard-sankey-message <?php echo $warningClass; ?>" role="status">
+                        <?php echo htmlspecialchars((string) $warning, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                    </p>
+                <?php endforeach; ?>
+
+                <?php if (!empty($sankeyResult['chartData']['links'])): ?>
+                    <div class="dashboard-sankey-viewport">
+                        <div
+                            id="universityBudgetFlowChart"
+                            class="dashboard-sankey-canvas"
+                            data-sankey-chart
+                            data-chart-data-id="universityBudgetFlowData"
+                            data-request-details-url="requests.php"
+                            role="img"
+                            aria-label="Interactive university budget flow Sankey chart"
+                        ><span class="dashboard-sankey-fallback">Interactive chart loading. If it does not appear, reload the page or contact support.</span></div>
+                    </div>
+                    <script id="universityBudgetFlowData" type="application/json"><?php echo $sankeyJson; ?></script>
+                <?php endif; ?>
+            </section>
+
             <section class="dashboard-grid">
 
                 <div class="panel">
@@ -769,81 +791,6 @@ try {
 
                 </div>
 
-            </section>
-
-            <section class="dashboard-sankey-section panel" aria-labelledby="universityBudgetFlowHeading">
-                <div class="dashboard-sankey-header">
-                    <div>
-                        <h2 id="universityBudgetFlowHeading">University Budget Flow</h2>
-                        <p>Follow approved and finalized allocations from the institution budget to individual requests.</p>
-                    </div>
-                    <form class="dashboard-sankey-period-form" method="get" action="admin-dash.php">
-                        <div>
-                            <label for="sankeyBudgetPeriod">Budget period</label>
-                            <select id="sankeyBudgetPeriod" name="budget_period_id" <?php echo !$sankeyPeriodQuerySucceeded || !$sankeyPeriods ? 'disabled' : ''; ?>>
-                                <?php if (!$sankeyPeriods): ?>
-                                    <option value="">No budget periods available</option>
-                                <?php else: ?>
-                                    <?php if ($selectedSankeyPeriodId === null): ?>
-                                        <option value="" selected>Select a budget period</option>
-                                    <?php endif; ?>
-                                    <?php foreach ($sankeyPeriods as $period): ?>
-                                        <?php
-                                        $periodId = (int) $period['budget_period_id'];
-                                        $periodStatus = ucfirst((string) ($period['period_status'] ?? 'unknown'));
-                                        $periodOptionLabel = (string) $period['period_name'] . ' (' . $periodStatus . ')';
-                                        ?>
-                                        <option value="<?php echo $periodId; ?>" <?php echo $selectedSankeyPeriodId === $periodId ? 'selected' : ''; ?>>
-                                            <?php echo htmlspecialchars($periodOptionLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                <?php endif; ?>
-                            </select>
-                        </div>
-                        <button class="button button-secondary" type="submit" <?php echo !$sankeyPeriodQuerySucceeded || !$sankeyPeriods ? 'disabled' : ''; ?>>View period</button>
-                    </form>
-                </div>
-
-                <?php if (
-                    isset($sankeyResult['period']) &&
-                    in_array($sankeyResult['state'] ?? '', ['ready', 'overallocated', 'zero-budget'], true)
-                ): ?>
-                    <p class="dashboard-sankey-summary">
-                        <?php echo htmlspecialchars((string) $sankeyResult['period']['period_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                        · Budget: <?php echo ubms_dashboard_sankey_format_cents((int) ($sankeyResult['budgetCents'] ?? 0)); ?>
-                        · Approved/finalized allocations: <?php echo ubms_dashboard_sankey_format_cents((int) ($sankeyResult['allocatedCents'] ?? 0)); ?>
-                        · Unallocated: <?php echo isset($sankeyResult['unallocatedCents'])
-                            ? ubms_dashboard_sankey_format_cents((int) $sankeyResult['unallocatedCents'])
-                            : 'Not available'; ?>
-                    </p>
-                <?php endif; ?>
-
-                <?php foreach (($sankeyResult['warnings'] ?? []) as $warning): ?>
-                    <?php
-                    $warningClass = in_array($sankeyResult['state'] ?? '', ['query-error', 'invalid-data', 'invalid-period', 'overallocated'], true)
-                        ? 'dashboard-sankey-message--error'
-                        : 'dashboard-sankey-message--warning';
-                    ?>
-                    <p class="dashboard-sankey-message <?php echo $warningClass; ?>" role="status">
-                        <?php echo htmlspecialchars((string) $warning, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-                    </p>
-                <?php endforeach; ?>
-
-                <?php if (!empty($sankeyResult['chartData']['links'])): ?>
-                    <div class="dashboard-sankey-viewport">
-                        <div
-                            id="universityBudgetFlowChart"
-                            class="dashboard-sankey-canvas"
-                            data-sankey-chart
-                            data-chart-data-id="universityBudgetFlowData"
-                            data-request-details-url="requests.php"
-                            role="img"
-                            aria-label="Interactive university budget flow Sankey chart"
-                        ><span class="dashboard-sankey-fallback">Interactive chart loading. If it does not appear, reload the page or contact support.</span></div>
-                    </div>
-                    <script id="universityBudgetFlowData" type="application/json"><?php echo $sankeyJson; ?></script>
-                    <p class="dashboard-sankey-help">Hover for amounts. Click a department to highlight its requests, or click a request to open its details.</p>
-                <?php endif; ?>
             </section>
 
             <section class="table-panel">

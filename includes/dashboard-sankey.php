@@ -134,6 +134,7 @@ function ubms_dashboard_sankey_admin_flow(PDO $conn, int $budgetPeriodId): array
     $allocationQuery = $conn->prepare(
         'SELECT a.allocation_id, a.allocated_amount, a.allocation_status,
                 br.request_id, br.request_code, br.request_title, br.request_status,
+                br.requested_amount,
                 br.department_id, d.department_name
          FROM allocations AS a
          LEFT JOIN budget_requests AS br ON br.request_id = a.request_id
@@ -251,17 +252,21 @@ function ubms_dashboard_sankey_build_admin_flow(
             $requestCode = trim((string) ($row['request_code'] ?? ''));
             $requestTitle = trim((string) ($row['request_title'] ?? ''));
             $requestLabel = $requestCode !== '' ? $requestCode : '#' . (string) ($requestId ?: 'unknown');
-            if ($requestTitle !== '') {
-                $requestLabel .= ' · ' . $requestTitle;
-            }
             $departments[$departmentKey]['requests'][$requestKey] = [
                 'nodeName' => $requestKey,
                 'label' => $requestLabel,
+                'requestCode' => $requestCode,
+                'requestTitle' => $requestTitle,
+                'requestStatus' => $requestStatus,
+                'requestedAmount' => trim((string) ($row['requested_amount'] ?? '')),
+                'departmentName' => $departmentName,
                 'requestId' => $requestId === false ? null : (int) $requestId,
-                'amountCents' => 0
+                'amountCents' => 0,
+                'allocationStatuses' => []
             ];
         }
         $departments[$departmentKey]['requests'][$requestKey]['amountCents'] += $amountCents;
+        $departments[$departmentKey]['requests'][$requestKey]['allocationStatuses'][$allocationStatus] = true;
     }
 
     $unmappedCount = (int) ($unmappedAllocations['allocation_count'] ?? 0);
@@ -343,15 +348,19 @@ function ubms_dashboard_sankey_build_admin_flow(
                 $department['name'],
                 'department',
                 2,
-                ['departmentId' => $department['id']]
+                ['departmentId' => $department['id'], 'departmentKey' => $departmentKey]
             );
             ubms_dashboard_sankey_add_node(
                 $nodes,
                 $allocationNode,
-                'Approved / finalized · ' . $department['name'],
+                'Approved / Finalized',
                 'allocation-group',
                 3,
-                ['departmentId' => $department['id'], 'departmentName' => $department['name']]
+                [
+                    'departmentId' => $department['id'],
+                    'departmentKey' => $departmentKey,
+                    'departmentName' => $department['name']
+                ]
             );
             ubms_dashboard_sankey_add_link(
                 $links,
@@ -377,7 +386,15 @@ function ubms_dashboard_sankey_build_admin_flow(
                     4,
                     [
                         'requestId' => $request['requestId'],
-                        'departmentId' => $department['id']
+                        'departmentId' => $department['id'],
+                        'departmentKey' => $departmentKey,
+                        'departmentName' => $request['departmentName'],
+                        'requestCode' => $request['requestCode'],
+                        'requestTitle' => $request['requestTitle'],
+                        'requestStatus' => $request['requestStatus'],
+                        'requestedAmount' => $request['requestedAmount'],
+                        'allocatedCents' => $request['amountCents'],
+                        'allocationStatuses' => array_keys($request['allocationStatuses'])
                     ]
                 );
                 ubms_dashboard_sankey_add_link(
@@ -477,6 +494,33 @@ function ubms_dashboard_sankey_build_user_flow(array $requests): array
     $ineligibleAllocationCents = 0;
     $ineligibleAllocationCount = 0;
     $invalidData = false;
+    $uniqueRequestStatuses = [];
+
+    foreach ($requests as $request) {
+        $requestId = filter_var(
+            $request['request_id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($requestId !== false) {
+            $uniqueRequestStatuses[(string) $requestId] = (string) ($request['request_status'] ?? '');
+        }
+    }
+
+    $requestStatusCounts = [
+        'total' => count($uniqueRequestStatuses),
+        'submitted' => 0,
+        'under_review' => 0,
+        'approved' => 0,
+        'rejected' => 0
+    ];
+    foreach ($uniqueRequestStatuses as $status) {
+        if (array_key_exists($status, $requestStatusCounts) && $status !== 'total') {
+            $requestStatusCounts[$status]++;
+        }
+    }
+    $requestStatusCounts['pending'] =
+        $requestStatusCounts['submitted'] + $requestStatusCounts['under_review'];
 
     foreach ($requests as $request) {
         $requestedCents = ubms_dashboard_sankey_to_cents($request['requested_amount'] ?? null);
@@ -539,6 +583,7 @@ function ubms_dashboard_sankey_build_user_flow(array $requests): array
     $base = [
         'state' => 'ready',
         'requestCount' => count($requests),
+        'requestStatusCounts' => $requestStatusCounts,
         'totalRequestedCents' => $totalRequestedCents,
         'recordedFundedCents' => $recordedFundedCents,
         'fundedCents' => $fundedCents,
@@ -560,7 +605,7 @@ function ubms_dashboard_sankey_build_user_flow(array $requests): array
 
     $nodes = [];
     $links = [];
-    ubms_dashboard_sankey_add_node($nodes, 'department-request-value', 'Total Department Request Value', 'root', 0);
+    ubms_dashboard_sankey_add_node($nodes, 'department-request-value', 'Department Request Value', 'root', 0);
     foreach ($statusOrder as $status) {
         $requestedCents = $statusTotals[$status] ?? 0;
         if ($requestedCents <= 0) {
