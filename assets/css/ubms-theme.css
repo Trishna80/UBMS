@@ -1,0 +1,417 @@
+:root {
+    --ubms-navy: #173B65;
+    --ubms-blue: #3979B9;
+    --ubms-light-blue: #DCEBFA;
+    --ubms-background: #F5F8FC;
+    --ubms-background-secondary: #EDF3F9;
+    --ubms-surface: #FFFFFF;
+    --ubms-text: #253449;
+    --ubms-text-secondary: #64748B;
+    --ubms-text-muted: #8492A6;
+    --ubms-success: #27845B;
+    --ubms-warning: #D69A32;
+    --ubms-danger: #C74646;
+    --ubms-info: #3979B9;
+    --ubms-border: #D8E2ED;
+}
+
+body {
+    background: var(--ubms-background);
+    color: var(--ubms-text);
+}
+
+.auth-container,
+.form-panel,
+.topbar,
+.stat-card,
+.panel,
+.table-panel,
+.summary-card,
+dialog,
+.action-menu-items,
+.management-tabs,
+.pagination-links a,
+.pagination-links span {
+    background-color: var(--ubms-surface);
+}
+
+.brand-panel,
+.sidebar {
+    background-color: var(--ubms-navy);
+}
+
+.sidebar-brand,
+.sidebar-bottom {
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.brand-name p,
+.sidebar-section {
+    color: #DCEBFA;
+}
+
+.sidebar-menu a,
+.sidebar-bottom a,
+.sidebar-bottom button {
+    color: #F2F7FC;
+}
+
+.sidebar-menu a:hover,
+.sidebar-bottom a:hover,
+.sidebar-bottom button:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.sidebar-menu a.active,
+.sidebar-menu a[aria-current="page"] {
+    background-color: var(--ubms-light-blue);
+    color: var(--ubms-navy);
+}
+
+.topbar {
+    border-color: var(--ubms-border);
+}
+
+.page-heading h1,
+.profile,
+.profile-avatar,
+.welcome-section h2,
+.stat-value,
+.budget-total h2,
+.breakdown-item h4,
+.request-count,
+.request-name,
+.section-heading,
+.summary-card strong,
+.table-heading h3,
+.dialog-header h3 {
+    color: var(--ubms-navy);
+}
+
+.menu-toggle,
+.request-item-info h4 {
+    color: var(--ubms-navy);
+}
+
+.profile-avatar {
+    background-color: var(--ubms-light-blue);
+}
+
+.page-heading p,
+.profile-info p,
+.welcome-section p,
+.welcome-date,
+.stat-label,
+.stat-description,
+.panel-header p,
+.budget-total p,
+.breakdown-item p,
+.budget-progress-info,
+.request-item-info p,
+.empty-state,
+.summary-card span,
+.table-heading p,
+.pagination,
+.detail-item span {
+    color: var(--ubms-text-secondary);
+}
+
+.welcome-date,
+.stat-card,
+.panel,
+.table-panel,
+.summary-card {
+    border-color: var(--ubms-border);
+}
+
+.icon-burgundy,
+.icon-rose,
+.request-item-icon,
+.notice,
+.management-tab[aria-selected="true"],
+.tab-button.active {
+    background-color: var(--ubms-light-blue);
+    color: var(--ubms-navy);
+}
+
+.icon-green,
+.status-approved,
+.status-active,
+.notice-success {
+    background-color: #E7F4ED;
+    color: var(--ubms-success);
+}
+
+.stat-description span {
+    color: var(--ubms-success);
+}
+
+.icon-orange,
+.status-pending {
+    background-color: #FBF2E2;
+    color: #8A5A10;
+}
+
+.status-rejected,
+.status-suspended,
+.notice-error,
+.error-message {
+    background-color: #FBECEC;
+    border-color: #EECACA;
+    color: var(--ubms-danger);
+}
+
+.status-other,
+.status-inactive,
+.status-inactive-department {
+    background-color: var(--ubms-background-secondary);
+    color: var(--ubms-text-secondary);
+}
+
+.status-review {
+    background-color: var(--ubms-light-blue);
+    color: var(--ubms-navy);
+}
+
+.auth-tabs {
+    background-color: var(--ubms-background-secondary);
+}
+
+.tab-button,
+.toggle-password,
+.view-link,
+.action-menu summary,
+.action-menu-items button:hover,
+.button-secondary {
+    color: var(--ubms-blue);
+}
+
+.tab-button.active,
+.submit-button,
+.button,
+.pagination-links .current,
+.management-tab[aria-selected="true"] {
+    background-color: var(--ubms-blue);
+    color: var(--ubms-surface);
+}
+
+.submit-button:hover,
+.button:hover,
+.pagination-links .current:hover,
+.management-tab[aria-selected="true"]:hover {
+    background-color: var(--ubms-navy);
+}
+
+.button-secondary {
+    background-color: var(--ubms-light-blue);
+}
+
+.button-secondary:hover,
+.action-menu summary:hover,
+.action-menu[open] summary,
+.action-menu-items button:hover,
+.management-tab:hover {
+    background-color: var(--ubms-background-secondary);
+}
+
+.tab-button,
+.button,
+.management-tab,
+.sidebar-menu a,
+.sidebar-bottom a,
+.sidebar-bottom button,
+.submit-button {
+    border-color: transparent;
+}
+
+.form-group label,
+label,
+th,
+.management-tab {
+    color: var(--ubms-text);
+}
+
+.form-group input,
+.form-group select,
+input,
+select,
+textarea {
+    background-color: var(--ubms-surface);
+    border-color: var(--ubms-border);
+    color: var(--ubms-text);
+}
+
+.form-group input::placeholder,
+input::placeholder {
+    color: var(--ubms-text-muted);
+}
+
+.form-group input:focus,
+.form-group select:focus,
+input:focus,
+select:focus,
+textarea:focus,
+.dialog-body textarea:focus,
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+    border-color: var(--ubms-blue);
+    outline-color: var(--ubms-blue);
+    box-shadow: 0 0 0 3px rgba(57, 121, 185, 0.16);
+}
+
+.form-group input.invalid,
+.form-group select.invalid {
+    border-color: var(--ubms-danger);
+    box-shadow: 0 0 0 3px rgba(199, 70, 70, 0.12);
+}
+
+.field-error,
+.form-error,
+.close-error {
+    color: var(--ubms-danger);
+}
+
+.field-hint,
+.field-warning,
+.department-description {
+    color: var(--ubms-text-secondary);
+}
+
+.submit-button:disabled {
+    background-color: #AAB6C4;
+    color: #FFFFFF;
+}
+
+.auth-container {
+    box-shadow: 0 15px 45px rgba(23, 59, 101, 0.12);
+}
+
+dialog {
+    box-shadow: 0 18px 60px rgba(23, 59, 101, 0.24);
+}
+
+.action-menu-items {
+    box-shadow: 0 8px 24px rgba(23, 59, 101, 0.14);
+}
+
+.management-tabs {
+    box-shadow: 0 4px 16px rgba(23, 59, 101, 0.04);
+}
+
+.form-scroll-area::-webkit-scrollbar-track {
+    background-color: var(--ubms-background-secondary);
+}
+
+.form-scroll-area::-webkit-scrollbar-thumb,
+.budget-progress-fill {
+    background-color: var(--ubms-blue);
+}
+
+.budget-progress {
+    background-color: var(--ubms-background-secondary);
+}
+
+.breakdown-item {
+    border-left-color: var(--ubms-blue);
+}
+
+.breakdown-item.remaining {
+    border-left-color: var(--ubms-border);
+}
+
+thead,
+th,
+.action-menu summary:hover,
+.action-menu[open] summary,
+.action-menu-items button:hover,
+.department-inactive-row {
+    background-color: var(--ubms-background-secondary);
+}
+
+th {
+    color: var(--ubms-text-secondary);
+}
+
+td,
+.action-menu-items button {
+    color: var(--ubms-text);
+}
+
+th,
+td,
+.table-heading,
+.welcome-date,
+.department-pagination {
+    border-color: var(--ubms-border);
+}
+
+.badge.role-admin,
+.badge.role-user,
+.badge.role-department_head,
+.badge.role-budget_officer,
+.badge.role-reviewer {
+    background-color: var(--ubms-light-blue);
+    color: var(--ubms-navy);
+}
+
+.dialog-header,
+.dialog-footer,
+.department-pagination {
+    border-color: var(--ubms-border);
+}
+
+dialog {
+    border-color: var(--ubms-border);
+    color: var(--ubms-text);
+}
+
+dialog::backdrop {
+    background: rgba(23, 59, 101, 0.48);
+}
+
+.action-menu summary,
+.pagination-links a,
+.pagination-links span {
+    border-color: var(--ubms-border);
+}
+
+.management-tabs {
+    border-color: var(--ubms-border);
+}
+
+.management-tab {
+    color: var(--ubms-text-secondary);
+}
+
+.icon-svg {
+    color: inherit;
+}
+
+body.admin-dashboard .welcome-date {
+    background-color: var(--ubms-surface);
+}
+
+body.admin-dashboard .sidebar {
+    color: var(--ubms-surface);
+}
+
+body.admin-dashboard .sidebar-menu a:hover {
+    color: var(--ubms-surface);
+}
+
+body.admin-dashboard .empty-budget-state {
+    background-color: var(--ubms-background-secondary);
+    border-color: var(--ubms-border);
+    color: var(--ubms-text-secondary);
+}
+
+body.admin-dashboard tbody td {
+    border-bottom: 1px solid var(--ubms-border);
+}
+
+body.admin-dashboard a:focus-visible,
+body.admin-dashboard button:focus-visible {
+    outline: 3px solid var(--ubms-blue);
+    outline-offset: 3px;
+}

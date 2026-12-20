@@ -1,6 +1,7 @@
 
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/helpers.php';
 
 $dbFile = __DIR__ . '/database/db-config.php';
 
@@ -37,7 +38,8 @@ $loginEmail = '';
 $registrationValues = [
     'name' => '',
     'email' => '',
-    'department_id' => ''
+    'department_id' => '',
+    'category_id' => ''
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -109,8 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ];
 
                             if (ubms_start_authenticated_session($authenticatedUser)) {
-                                if ($authenticatedUser['role'] === 'admin') {
-                                    header('Location: admin/admin-dash.php');
+                                $dashboardUrl = ubms_role_dashboard($authenticatedUser['role']);
+                                if ($dashboardUrl !== null) {
+                                    header('Location: ' . $dashboardUrl);
                                 } else {
                                     $_SESSION['auth_message'] = 'Your account is signed in, but this application does not currently have a dashboard for your role.';
                                     header('Location: index.php');
@@ -140,6 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rawName = $_POST['name'] ?? '';
             $rawEmail = $_POST['email'] ?? '';
             $rawDepartmentId = $_POST['department_id'] ?? '';
+            $rawCategoryId = $_POST['category_id'] ?? '';
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $confirmPassword = is_string($_POST['confirm_password'] ?? null)
                 ? $_POST['confirm_password']
@@ -157,10 +161,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (is_string($rawDepartmentId) || is_int($rawDepartmentId)) {
                 $registrationValues['department_id'] = trim((string) $rawDepartmentId);
             }
+            if (is_string($rawCategoryId) || is_int($rawCategoryId)) {
+                $registrationValues['category_id'] = trim((string) $rawCategoryId);
+            }
 
             $name = $registrationValues['name'];
             $email = $registrationValues['email'];
             $departmentId = $registrationValues['department_id'];
+            $categoryId = $registrationValues['category_id'];
             $nameLength = preg_match_all('/./us', $name);
             $passwordLength = preg_match_all('/./us', $password);
 
@@ -182,6 +190,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($departmentId === '') {
                 $fieldErrors['department'] = 'Please select a department.';
+            }
+            if ($categoryId === '') {
+                $fieldErrors['category'] = 'Please select a category.';
             }
 
             if ($password === '') {
@@ -219,6 +230,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
+                if ($categoryId !== '') {
+                    $checkCategory = $conn->prepare(
+                        "SELECT category_id
+                         FROM categories
+                         WHERE category_id = :id
+                           AND category_status = 'active'
+                         LIMIT 1"
+                    );
+                    $checkCategory->execute(['id' => $categoryId]);
+
+                    if ($checkCategory->fetchColumn() === false) {
+                        $fieldErrors['category'] = 'Please select a valid active category.';
+                    }
+                }
+
                 if (!isset($fieldErrors['email'])) {
                     $checkEmail = $conn->prepare(
                         'SELECT user_id FROM users WHERE user_email = :email LIMIT 1'
@@ -244,6 +270,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             user_password,
                             user_role,
                             department_id,
+                            category_id,
                             user_status,
                             created_at,
                             updated_at
@@ -255,6 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             :password,
                             :role,
                             :department_id,
+                            :category_id,
                             'active',
                             NOW(),
                             NOW()
@@ -266,7 +294,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'email' => $email,
                         'password' => $hashedPassword,
                         'role' => $registrationRole,
-                        'department_id' => $departmentId
+                        'department_id' => $departmentId,
+                        'category_id' => $categoryId
                     ]);
 
                     if ($stmt->rowCount() === 1) {
@@ -279,8 +308,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'role' => $registrationRole,
                             'department_id' => $departmentId
                         ])) {
-                            $_SESSION['auth_message'] = 'Your account has been created and signed in, but a dashboard for your role is not available yet.';
-                            header("Location: index.php");
+                            $registrationDashboard = ubms_role_dashboard($registrationRole);
+                            header('Location: ' . ($registrationDashboard ?? 'index.php'));
                             exit;
                         }
 
@@ -302,6 +331,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $departments = [];
 $selectedDepartmentExists = false;
+$categories = [];
+$selectedCategoryExists = false;
 
 try {
 
@@ -330,6 +361,29 @@ try {
     }
 }
 
+try {
+    $categoryQuery = $conn->query(
+        "SELECT category_id, category_name
+         FROM categories
+         WHERE category_status = 'active'
+         ORDER BY category_name ASC"
+    );
+    $categories = $categoryQuery->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($categories as $category) {
+        if ($registrationValues['category_id'] === (string) $category['category_id']) {
+            $selectedCategoryExists = true;
+            break;
+        }
+    }
+} catch (PDOException $e) {
+    error_log('UBMS unable to load registration categories: ' . $e->getMessage());
+    $categories = [];
+    if ($error === '') {
+        $error = 'Unable to load categories. Please try again later.';
+    }
+}
+
 
 ?>
 
@@ -352,8 +406,8 @@ try {
         }
 
         body {
-            font-family: Arial, Helvetica, sans-serif;
-            background: #FDF5F7;
+            font-family: Roboto, Arial, Helvetica, sans-serif;
+            background: #FCF8F9;
             min-height: 100vh;
             display: flex;
             justify-content: center;
@@ -393,7 +447,7 @@ try {
             width: 190px;
             height: 190px;
             border-radius: 50%;
-            background: rgba(255, 255, 255, 0.045);
+            background: rgba(255, 255, 255, 0.025);
         }
 
         .brand-panel::before {
@@ -672,9 +726,9 @@ try {
             cursor: not-allowed;
         }
 
-        .no-departments {
+        .field-warning {
             font-size: 11px;
-            color: #B42318;
+            color: #705B63;
             margin-top: 6px;
         }
 
@@ -717,7 +771,29 @@ try {
             }
         }
 
+        a:focus-visible,
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible {
+            outline: 3px solid #C9859D;
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+            }
+        }
+
     </style>
+    <link rel="stylesheet" href="assets/css/ubms-theme.css">
+    <link rel="stylesheet" href="assets/css/ubms-layout.css">
+    <link rel="stylesheet" href="assets/css/ubms-typography.css">
 
 </head>
 
@@ -915,7 +991,7 @@ try {
                         minlength="2"
                         maxlength="100"
                         autocomplete="name"
-                        value="<?php echo htmlspecialchars($registrationValues['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                        value="<?php echo ubms_e($registrationValues['name']); ?>"
                         class="<?php echo isset($fieldErrors['name']) ? 'invalid' : ''; ?>"
                         aria-invalid="<?php echo isset($fieldErrors['name']) ? 'true' : 'false'; ?>"
                         aria-describedby="registerNameError"
@@ -939,7 +1015,7 @@ try {
                         placeholder="name@example.com"
                         maxlength="254"
                         autocomplete="email"
-                        value="<?php echo htmlspecialchars($registrationValues['email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                        value="<?php echo ubms_e($registrationValues['email']); ?>"
                         class="<?php echo isset($fieldErrors['email']) ? 'invalid' : ''; ?>"
                         aria-invalid="<?php echo isset($fieldErrors['email']) ? 'true' : 'false'; ?>"
                         aria-describedby="registerEmailError"
@@ -970,10 +1046,10 @@ try {
                         <?php foreach ($departments as $department): ?>
 
                             <option
-                                value="<?php echo htmlspecialchars((string)$department['department_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                                value="<?php echo ubms_e($department['department_id']); ?>"
                                 <?php echo $registrationValues['department_id'] === (string) $department['department_id'] ? 'selected' : ''; ?>
                             >
-                                <?php echo htmlspecialchars($department['department_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                                <?php echo ubms_e($department['department_name']); ?>
                             </option>
 
                         <?php endforeach; ?>
@@ -981,14 +1057,47 @@ try {
                     </select>
 
                     <?php if (empty($departments)): ?>
-
-                        <p class="no-departments">
-                            No departments available. Please add departments to the database first.
+                        <p class="field-warning">
+                            No active departments are available. Registration is unavailable until a department is activated.
                         </p>
-
                     <?php endif; ?>
 
-                    <p class="field-error" id="registerDepartmentError" role="alert" <?php echo isset($fieldErrors['department']) ? '' : 'hidden'; ?>><?php echo htmlspecialchars($fieldErrors['department'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
+                    <p class="field-error" id="registerDepartmentError" role="alert" <?php echo isset($fieldErrors['department']) ? '' : 'hidden'; ?>><?php echo ubms_e($fieldErrors['department'] ?? ''); ?></p>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label for="registerCategory">
+                        Category
+                    </label>
+
+                    <select
+                        id="registerCategory"
+                        name="category_id"
+                        class="<?php echo isset($fieldErrors['category']) ? 'invalid' : ''; ?>"
+                        aria-invalid="<?php echo isset($fieldErrors['category']) ? 'true' : 'false'; ?>"
+                        aria-describedby="registerCategoryError registerCategoryHint"
+                        required
+                    >
+                        <option value="" disabled <?php echo $selectedCategoryExists ? '' : 'selected'; ?>>Select your category</option>
+                        <?php foreach ($categories as $category): ?>
+                            <option
+                                value="<?php echo ubms_e($category['category_id']); ?>"
+                                <?php echo $registrationValues['category_id'] === (string) $category['category_id'] ? 'selected' : ''; ?>
+                            >
+                                <?php echo ubms_e($category['category_name']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+
+                    <?php if (empty($categories)): ?>
+                        <p class="field-warning" id="registerCategoryHint">
+                            No active categories are available. Registration is unavailable until a category is activated.
+                        </p>
+                    <?php endif; ?>
+
+                    <p class="field-error" id="registerCategoryError" role="alert" <?php echo isset($fieldErrors['category']) ? '' : 'hidden'; ?>><?php echo ubms_e($fieldErrors['category'] ?? ''); ?></p>
 
                 </div>
 
@@ -1071,7 +1180,7 @@ try {
                     type="submit"
                     class="submit-button"
                     id="registerSubmitButton"
-                    <?php echo empty($departments) ? 'disabled' : ''; ?>
+                    <?php echo empty($departments) || empty($categories) ? 'disabled' : ''; ?>
                 >
                     Register
                 </button>
@@ -1150,29 +1259,8 @@ function closeError() {
 
 document.addEventListener('DOMContentLoaded', function () {
 
-    const errorMessage = document.getElementById('errorMessage');
-
-    if (errorMessage) {
-
-        setTimeout(function () {
-
-            errorMessage.classList.add('hide');
-
-        }, 5000);
-
-    }
-
-});
-
-document.addEventListener('DOMContentLoaded', function () {
-
     const activeTab = <?php echo json_encode($activeTab); ?>;
-
     showForm(activeTab);
-
-});
-
-document.addEventListener('DOMContentLoaded', function () {
 
     const form = document.getElementById('loginForm');
     const emailInput = document.getElementById('loginEmail');
@@ -1259,6 +1347,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const nameInput = document.getElementById('registerName');
     const emailInput = document.getElementById('registerEmail');
     const departmentInput = document.getElementById('registerDepartment');
+    const categoryInput = document.getElementById('registerCategory');
     const passwordInput = document.getElementById('registerPassword');
     const confirmInput = document.getElementById('confirmPassword');
     const submitButton = document.getElementById('registerSubmitButton');
@@ -1322,6 +1411,21 @@ document.addEventListener('DOMContentLoaded', function () {
         return message === '';
     }
 
+    function validateCategory() {
+        const message = categoryInput.value === ''
+            ? 'Please select a category.'
+            : '';
+
+        setFieldError(categoryInput, 'registerCategoryError', message);
+        return message === '';
+    }
+
+    function updateSubmitAvailability() {
+        const hasDepartments = departmentInput.querySelectorAll('option[value]:not([value=""])').length > 0;
+        const hasCategories = categoryInput.querySelectorAll('option[value]:not([value=""])').length > 0;
+        submitButton.disabled = !hasDepartments || !hasCategories;
+    }
+
     function validatePassword() {
         const value = passwordInput.value;
         const length = Array.from(value).length;
@@ -1360,6 +1464,7 @@ document.addEventListener('DOMContentLoaded', function () {
             validateName(),
             validateEmail(),
             validateDepartment(),
+            validateCategory(),
             validatePassword(),
             validateConfirmation(showConfirmationRequired)
         ];
@@ -1375,7 +1480,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     emailInput.addEventListener('input', validateEmail);
     emailInput.addEventListener('blur', validateEmail);
-    departmentInput.addEventListener('change', validateDepartment);
+    departmentInput.addEventListener('change', function () {
+        validateDepartment();
+        updateSubmitAvailability();
+    });
+    categoryInput.addEventListener('change', function () {
+        validateCategory();
+        updateSubmitAvailability();
+    });
 
     form.addEventListener('invalid', function (event) {
         if (event.target === nameInput) {
@@ -1384,6 +1496,8 @@ document.addEventListener('DOMContentLoaded', function () {
             validateEmail();
         } else if (event.target === departmentInput) {
             validateDepartment();
+        } else if (event.target === categoryInput) {
+            validateCategory();
         } else if (event.target === passwordInput) {
             validatePassword();
         } else if (event.target === confirmInput) {
@@ -1401,6 +1515,8 @@ document.addEventListener('DOMContentLoaded', function () {
     confirmInput.addEventListener('input', function () {
         validateConfirmation(true);
     });
+
+    updateSubmitAvailability();
 
     form.addEventListener('submit', function (event) {
         normalizeName();

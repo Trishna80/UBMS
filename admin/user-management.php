@@ -1,8 +1,8 @@
 <?php
 define('UBMS_USER_MANAGEMENT_PAGE', true);
 
-require_once __DIR__ . '/../includes/session.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/helpers.php';
 
 ubms_require_authenticated('../index.php');
 
@@ -48,7 +48,7 @@ $departmentStatuses = [
 
 function userManagementEscape($value): string
 {
-    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return ubms_e($value);
 }
 
 function userManagementValidatedId($value): ?int
@@ -857,6 +857,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$pageHeading = $activeTab === 'departments' ? 'Department Management' : 'User Management';
+$pageSubtitle = $activeTab === 'departments'
+    ? 'Manage university departments and their information.'
+    : 'Manage system users and their access.';
+$documentTitle = $pageHeading . ' | UBMS';
+
 $search = '';
 if (isset($_GET['search']) && is_string($_GET['search'])) {
     $search = trim($_GET['search']);
@@ -871,7 +877,6 @@ $filterStatus = isset($_GET['status']) && is_string($_GET['status']) && array_ke
     ? $_GET['status']
     : '';
 $filterDepartment = userManagementValidatedId($_GET['department_id'] ?? null);
-$filterCategory = userManagementValidatedId($_GET['category_id'] ?? null);
 $requestedPage = userManagementValidatedId($_GET['page'] ?? null) ?? 1;
 $pageSize = 20;
 $departmentSearch = isset($_GET['department_search']) && is_string($_GET['department_search'])
@@ -925,10 +930,6 @@ try {
     if ($filterDepartment !== null) {
         $conditions[] = 'u.department_id = :department_id';
         $queryParams['department_id'] = $filterDepartment;
-    }
-    if ($filterCategory !== null) {
-        $conditions[] = 'u.category_id = :category_id';
-        $queryParams['category_id'] = $filterCategory;
     }
 
     $whereSql = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
@@ -1011,6 +1012,7 @@ try {
 
 $filterQuery = $_GET;
 unset($filterQuery['page']);
+unset($filterQuery['category_id']);
 $filterQuery['tab'] = 'users';
 $pageUrl = static function (int $page) use ($filterQuery): string {
     $query = $filterQuery;
@@ -1033,12 +1035,12 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>User Management | UBMS</title>
+    <title><?php echo userManagementEscape($documentTitle); ?></title>
     <style>
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            background: #FDF5F7;
+            background: #FCF8F9;
             color: #33232A;
             font-family: Roboto, Arial, Helvetica, sans-serif;
         }
@@ -1104,9 +1106,9 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
             align-items: center;
             justify-content: space-between;
             background: #fff;
-            box-shadow: 0 2px 12px rgba(63,25,40,.05);
+            border-bottom: 1px solid #F0E5E9;
         }
-        .page-heading h1 { margin: 0; color: #5A1A32; font-size: 21px; }
+        .page-heading h1 { margin: 0; color: #5A1A32; font-size: 20px; }
         .page-heading p { margin: 5px 0 0; color: #756871; font-size: 12px; }
         .profile { display: flex; align-items: center; gap: 10px; color: #5A1A32; font-size: 13px; font-weight: 700; }
         .profile-avatar {
@@ -1117,19 +1119,18 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
             border-radius: 50%;
             background: #F4E5EA;
         }
-        .content-wrapper { padding: 30px; }
+        .content-wrapper { padding: 24px 30px; }
         .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 20px; }
         .summary-card, .panel {
-            border: 1px solid #F0DDE4;
-            border-radius: 12px;
+            border: 1px solid #EADCE1;
+            border-radius: 10px;
             background: #fff;
-            box-shadow: 0 8px 24px rgba(63,25,40,.06);
         }
         .summary-card { padding: 17px 18px; }
         .summary-card span { display: block; color: #756871; font-size: 12px; }
         .summary-card strong { display: block; margin-top: 8px; color: #5A1A32; font-size: 26px; }
         .panel { margin-bottom: 20px; padding: 20px; }
-        .filter-grid { display: grid; grid-template-columns: minmax(190px, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+        .filter-grid { display: grid; grid-template-columns: minmax(220px, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
         .filter-actions { display: flex; gap: 8px; grid-column: 1 / -1; }
         .filter-grid > div { min-width: 0; }
         label { display: block; margin-bottom: 6px; color: #4B3440; font-size: 12px; font-weight: 700; }
@@ -1143,7 +1144,7 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
             color: #33232A;
             font-size: 13px;
         }
-        input:focus, select:focus { outline: 2px solid #C9859D; outline-offset: 1px; }
+        input:focus, select:focus, textarea:focus { outline: 3px solid #C9859D; outline-offset: 1px; }
         .button {
             display: inline-flex;
             align-items: center;
@@ -1316,7 +1317,6 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
         .department-detail-description { grid-column: 1 / -1; }
         @media (max-width: 1100px) {
             .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
             .department-table { min-width: 1080px; }
         }
         @media (max-width: 700px) {
@@ -1338,9 +1338,28 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
             .filter-actions, .pagination { align-items: stretch; flex-direction: column; }
             .management-tab { flex: 1; }
         }
+        a:focus-visible,
+        button:focus-visible,
+        summary:focus-visible {
+            outline: 3px solid #C9859D;
+            outline-offset: 3px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+            }
+        }
     </style>
+    <link rel="stylesheet" href="../assets/css/ubms-theme.css">
+    <link rel="stylesheet" href="../assets/css/ubms-layout.css">
+    <link rel="stylesheet" href="../assets/css/ubms-typography.css">
 </head>
-<body>
+<body class="ubms-app-layout">
 <svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
     <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="icon-file" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -1383,8 +1402,8 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
                     <svg class="icon-svg" aria-hidden="true"><use href="#icon-menu"></use></svg>
                 </button>
                 <div class="page-heading">
-                    <h1>User Management</h1>
-                    <p>University Budget Management System</p>
+                    <h1 id="managementPageHeading"><?php echo userManagementEscape($pageHeading); ?></h1>
+                    <p id="managementPageSubtitle"><?php echo userManagementEscape($pageSubtitle); ?></p>
                 </div>
             </div>
             <div class="profile">
@@ -1442,15 +1461,6 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
                             <option value="">All departments</option>
                             <?php foreach ($departments as $department): ?>
                                 <option value="<?php echo (int) $department['department_id']; ?>" <?php echo $filterDepartment === (int) $department['department_id'] ? 'selected' : ''; ?>><?php echo userManagementEscape($department['department_name']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="categoryFilter">Category</label>
-                        <select id="categoryFilter" name="category_id">
-                            <option value="">All categories</option>
-                            <?php foreach ($categories as $category): ?>
-                                <option value="<?php echo (int) $category['category_id']; ?>" <?php echo $filterCategory === (int) $category['category_id'] ? 'selected' : ''; ?>><?php echo userManagementEscape($category['category_name']); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -1730,6 +1740,8 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
     const departmentsTab = document.getElementById('departmentsTab');
     const usersPanel = document.getElementById('usersPanel');
     const departmentsPanel = document.getElementById('departmentsPanel');
+    const managementPageHeading = document.getElementById('managementPageHeading');
+    const managementPageSubtitle = document.getElementById('managementPageSubtitle');
     const addUserDialog = document.getElementById('addUserDialog');
     const viewDialog = document.getElementById('viewDialog');
     const editDialog = document.getElementById('editDialog');
@@ -1746,6 +1758,17 @@ $departmentPageUrl = static function (int $page) use ($departmentFilterQuery): s
         departmentsTab.setAttribute('aria-selected', String(showDepartments));
         usersTab.tabIndex = showDepartments ? -1 : 0;
         departmentsTab.tabIndex = showDepartments ? 0 : -1;
+
+        const heading = showDepartments ? 'Department Management' : 'User Management';
+        managementPageHeading.textContent = heading;
+        managementPageSubtitle.textContent = showDepartments
+            ? 'Manage university departments and their information.'
+            : 'Manage system users and their access.';
+        document.title = heading + ' | UBMS';
+
+        const pageUrl = new URL(window.location.href);
+        pageUrl.searchParams.set('tab', showDepartments ? 'departments' : 'users');
+        window.history.replaceState(null, '', pageUrl);
     }
 
     [usersTab, departmentsTab].forEach((tab, index, tabs) => {
